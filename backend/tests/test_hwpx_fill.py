@@ -116,6 +116,23 @@ def test_본문은_장_표와_개조식으로_양식_서식을_따라_쌓는다(
     assert not any("반영 안 한 AI 문장" in t for t in body)
 
 
+def test_깊은_목차와_장_자신의_본문도_빠지지_않는다(client, project, form):
+    """2026-12-15 실사용(#7): 1.1.1 의 확정 본문이 내보낸 한글 파일에서 말없이 빠졌다."""
+    client.put(f"/api/projects/{project}/outline", json={"nodes": [
+        {"uid": "a", "sort": 0, "title": "사업 개요"},
+        {"uid": "b", "parent_uid": "a", "sort": 1, "title": "지역 여건"},
+        {"uid": "c", "parent_uid": "b", "sort": 2, "title": "인구 현황"},
+        {"uid": "d", "parent_uid": "c", "sort": 3, "title": "읍면별"},
+    ]})
+    for uid, body in (("a", "장 본문"), ("b", "절 본문"), ("c", "항 본문\n※ 항 주석"), ("d", "목 본문")):
+        client.put(f"/api/projects/{project}/nodes/{uid}/draft", json={"body": body})
+    _, root, _ = _fill(project, form)
+    tops, start = _body_start(root)
+    assert [_text(p).strip() for p in tops[start + 1:]] == [
+        "○ 장 본문", "□ 지역 여건", "○ 절 본문", "○ 인구 현황", "― 항 본문", "※ 항 주석",
+        "― 읍면별", "― 목 본문"]
+
+
 def test_한글이_깨지지_않게_손댄_문단의_줄바꿈_캐시를_지운다(filled_project, form):
     _, root, _ = _fill(filled_project, form)
     tops, start = _body_start(root)

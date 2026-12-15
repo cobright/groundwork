@@ -396,22 +396,30 @@ def _is_placeholder_date(s: str) -> bool:
 
 
 def _chapter_body(tpl: Template, ch, tree, bodies):
-    """한 장의 내용: 하위 목차는 □, 본문 줄은 ○/―/※."""
+    """한 장의 내용: 장 자신의 본문 → 하위 목차. 본문이 있는 목차는 깊이와 상관없이 모두 옮긴다
+    (예전엔 한 단계 아래만 옮겨, 1.1.1 의 확정 본문이 말없이 빠졌다)."""
     subs = tree.get(ch["uid"], [])
-    if subs:
-        for s in subs:
-            yield _make_line(tpl, 1, s["title"])
-            lines = parse_body(bodies.get(s["uid"], ""))
-            if not lines:
-                yield _make_line(tpl, 2, "(본문 없음)")
-            for lv, txt in lines:
-                yield _make_line(tpl, max(lv, 2), txt)
-    else:
-        lines = parse_body(bodies.get(ch["uid"], ""))
-        if not lines:
-            yield _make_line(tpl, 1, "(본문 없음)")
-        for lv, txt in lines:
-            yield _make_line(tpl, lv, txt)
+    lines = parse_body(bodies.get(ch["uid"], ""))
+    if not lines and not subs:
+        yield _make_line(tpl, 1, "(본문 없음)")
+    for lv, txt in lines:
+        yield _make_line(tpl, lv, txt)
+    for s in subs:
+        yield from _node_body(tpl, s, 1, tree, bodies)
+
+
+def _node_body(tpl: Template, node, lv: int, tree, bodies):
+    """목차 하나: 제목은 깊이에 따라 □/○/―, 본문은 그 한 단계 아래. ※(4수준)는 주석 자리라 제목에 쓰지 않는다."""
+    yield _make_line(tpl, lv, node["title"])
+    subs = tree.get(node["uid"], [])
+    lines = parse_body(bodies.get(node["uid"], ""))
+    below = min(lv + 1, 3)
+    if not lines and not subs:
+        yield _make_line(tpl, below, "(본문 없음)")
+    for line_lv, txt in lines:
+        yield _make_line(tpl, max(line_lv, below), txt)
+    for s in subs:
+        yield from _node_body(tpl, s, below, tree, bodies)
 
 
 def _rebuild_toc(root, tpl: Template, chapters):
