@@ -102,5 +102,13 @@ _DIST = _ROOT / "frontend" / "dist"
 # Vite 가 개발 서버에서 그대로 서빙하고 빌드 시 dist 로 복사하므로,
 # 개발(5173)과 포터블(8000) 양쪽에서 같은 주소 /사용설명서.html 로 열린다.
 # 백엔드에 따로 경로를 두면 개발 서버에서만 빈 화면이 뜬다(실제로 그 사고가 있었다).
+class FreshStaticFiles(StaticFiles):
+    """브라우저가 쓸 때마다 바뀌었는지 묻게 한다 — 새 버전을 넣어도 캐시된 옛 화면이 뜨던 것을 막는다."""
+    def file_response(self, *args, **kwargs):
+        r = super().file_response(*args, **kwargs)
+        r.headers["Cache-Control"] = "no-cache"
+        return r
+
+
 if _DIST.is_dir():
-    app.mount("/", StaticFiles(directory=str(_DIST), html=True), name="frontend")
+    app.mount("/", FreshStaticFiles(directory=str(_DIST), html=True), name="frontend")
