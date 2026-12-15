@@ -36,6 +36,8 @@ from .quote import MIN_LEN, norm, quote_state
 # (근거: E-001) · (근거: E-001, E-003) · (근거 : E-1)
 _CITE = re.compile(r"\(\s*근거\s*[:：]\s*([^)]*)\)")
 _EVNO = re.compile(r"E-\d+")
+# 문장 머리에 온 근거 꼬리들: "(근거: E-001) 2025년에는…" 의 앞부분
+_LEAD_CITES = re.compile(r"^(?:\(\s*근거\s*[:：][^)]*\)[\s.]*)+")
 _NUM = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?")
 # 양을 말하는 숫자의 단위. 이게 붙어야 '근거 없는 수치'로 짚는다(연도·순번·조항 번호를 짚지 않으려고).
 _QTY_UNIT = re.compile(
@@ -72,7 +74,10 @@ def numbers_in(text: str) -> list[tuple[str, str, bool]]:
 
 
 def split_lines(text: str) -> list[list[str]]:
-    """줄마다 문장 목록. 문장 끝(. ! ?)으로 나누고, 따로 떨어진 '(근거: …)' 꼬리는 앞 문장에 붙인다."""
+    """줄마다 문장 목록. 문장 끝(. ! ?)으로 나누고, 따로 떨어진 '(근거: …)' 꼬리는 앞 문장에 붙인다.
+
+    꼬리 뒤에 다음 문장이 이어져도('…줄었다. (근거: E-001) 2025년에는…') 꼬리는 앞 문장 것이다
+    (2026-12-15 #7: 다음 문장에 붙어 근거 단 문장 5개를 3개로 셌다)."""
     out: list[list[str]] = []
     for line in (text or "").splitlines():
         parts: list[str] = []
@@ -80,9 +85,11 @@ def split_lines(text: str) -> list[list[str]]:
             seg = seg.strip()
             if not seg:
                 continue
-            if parts and _CITE.sub("", seg).strip(" .") == "" and _CITE.search(seg):
-                parts[-1] += " " + seg          # "…늘었다. (근거: E-001)" 의 꼬리
-            else:
+            lead = _LEAD_CITES.match(seg) if parts else None
+            if lead:
+                parts[-1] += " " + lead.group(0).strip()     # "…늘었다. (근거: E-001)" 의 꼬리
+                seg = seg[lead.end():].strip()
+            if seg:
                 parts.append(seg)
         if parts:
             out.append(parts)
