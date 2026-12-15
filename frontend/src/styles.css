@@ -176,7 +176,7 @@ body.col-dragging,body.col-dragging *{cursor:col-resize !important;user-select:n
 }
 @media (prefers-reduced-motion: reduce){.colgrip::after,.colfold{transition:none}}
 .mb{margin-bottom:8px}.mt{margin-top:22px}.sm{padding:4px 10px;font-size:12px}
-.two{display:flex;gap:8px}.two>*{flex:1;border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px;background:var(--field)}
+.two{display:flex;gap:8px}.two>*{flex:1;min-width:0;border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px;background:var(--field)}
 
 .rcard{border:1px solid var(--line);border-radius:var(--radius);padding:9px 11px;margin-bottom:8px;background:var(--field);cursor:pointer}
 .rcard:hover{border-color:var(--accent-line)}
@@ -361,11 +361,16 @@ body.col-dragging,body.col-dragging *{cursor:col-resize !important;user-select:n
 .reqadd{display:flex;gap:8px;flex-wrap:wrap}
 .reqadd input{flex:2;min-width:220px;border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px}
 .reqadd select{border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px;background:var(--field);min-width:140px}
+.reqbulk{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;position:sticky;top:-16px;z-index:2;background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:var(--radius);padding:8px 12px}
+.reqbulk label{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.reqbulk label.pick{color:var(--ink);font-weight:600;cursor:pointer}
+.reqbulk select,.reqbulk label:not(.pick) input{border:1px solid var(--line);border-radius:6px;padding:5px 7px;background:#fff;font-size:12px}
 .reqlist{display:flex;flex-direction:column;gap:8px}
 .reqcard{border:1px solid var(--line);border-left:3px solid var(--line);border-radius:var(--radius);background:#fff;padding:10px 12px}
 .reqcard.overdue{border-left-color:var(--stamp)}
 .rc-main{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
-.rc-need{font-size:14px;font-weight:600;line-height:1.5}
+.rc-pick{margin:4px 0 0}
+.rc-need{flex:1;font-size:14px;font-weight:600;line-height:1.5}
 .rc-node{font-size:11px;color:var(--accent);background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:20px;padding:0 8px;margin-left:8px;font-weight:400}
 .rc-ctrl{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px}
 .rc-ctrl label{font-size:11px;color:var(--muted);display:flex;flex-direction:column;gap:2px}

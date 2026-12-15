@@ -5,6 +5,10 @@ import { flatNumbers } from "./outlineModel.js";
 const STATUS_CLASS = { "필요": "st-need", "요청함": "st-sent", "회신옴": "st-back", "반영": "st-done", "보류": "st-hold" };
 const ORIGIN_LABEL = { draft: "초고", review: "검토", user: "직접", survey: "설문" };
 
+// 한꺼번에 바꿀 수 있는 상태. 회신옴·반영은 건마다 확인한 사실이라 묶어서 매기지도, 덮어쓰지도 않는다.
+const BULK_STATUS = REQUEST_STATUS.filter((s) => s !== "회신옴" && s !== "반영");
+const EMPTY_BULK = { dept_id: "", status: "", requested_at: "", due_date: "" };
+
 export default function RequestRoom({ pid }) {
   const [items, setItems] = useState([]);
   const [depts, setDepts] = useState([]);
@@ -18,7 +22,10 @@ export default function RequestRoom({ pid }) {
   const [add, setAdd] = useState({ need: "", node_uid: "", dept_id: "" });
   const [recvOpen, setRecvOpen] = useState(null);
 
-  useEffect(() => { if (pid) reload(); }, [pid]);
+  const [sel, setSel] = useState([]);                  // 한꺼번에 지정할 요청 id
+  const [bulk, setBulk] = useState(EMPTY_BULK);
+
+  useEffect(() => { setSel([]); setBulk(EMPTY_BULK); if (pid) reload(); }, [pid]);
   useEffect(() => { api.listDepartments().then(setDepts).catch(() => {}); }, []);
   async function reload() {
     try {
@@ -34,6 +41,32 @@ export default function RequestRoom({ pid }) {
   async function patch(it, p) {
     setItems((v) => v.map((x) => (x.id === it.id ? { ...x, ...p } : x)));
     try { await api.updateRequest(pid, it.id, p); await reload(); } catch (e) { setErr(String(e.message || e)); }
+  }
+  // 채운 칸만 바꾼다. 이미 다른 값이 있던 건은 몇 건인지 세어 먼저 묻는다.
+  async function applyBulk() {
+    const { status, ...rest } = bulk;
+    const fields = Object.fromEntries(Object.entries(rest).filter(([, v]) => v));
+    if (fields.dept_id) fields.dept_id = +fields.dept_id;
+    const jobs = picked.map((it) => [it, { ...fields, ...(status && BULK_STATUS.includes(it.status) ? { status } : {}) }])
+      .filter(([, p]) => Object.keys(p).length);
+    const kept = status ? picked.filter((it) => !BULK_STATUS.includes(it.status)).length : 0;
+    const keptMsg = kept ? ` 회신옴·반영 ${kept}건의 상태는 그대로 두었습니다.` : "";
+    if (!jobs.length) { setMsg("바꿀 항목이 없습니다." + keptMsg); return; }
+    const over = [["dept_id", "부서"], ["requested_at", "요청일"], ["due_date", "마감일"]]
+      .map(([k, label]) => [label, fields[k] ? picked.filter((it) => it[k] && it[k] !== fields[k]).length : 0])
+      .filter(([, n]) => n).map(([label, n]) => `${label} ${n}건`);
+    const held = status && status !== "보류" ? picked.filter((it) => it.status === "보류").length : 0;
+    if (held) over.push(`보류해 둔 ${held}건의 상태`);
+    if (over.length && !confirm(`이미 적어 둔 값이 새 값으로 바뀝니다: ${over.join(", ")}\n계속할까요?`)) return;
+    setBusy(true); setErr(""); setMsg("");
+    const done = [];
+    let fail = "";
+    try { for (const [it, p] of jobs) { await api.updateRequest(pid, it.id, p); done.push(it.id); } }
+    catch (e) { fail = `${jobs.length}건 중 ${done.length}건만 바꿨습니다. 남은 건은 선택된 채로 두었습니다. ${e.message || e}`; }
+    await reload();
+    if (fail) { setErr(fail); setSel((v) => v.filter((id) => !done.includes(id))); }
+    else { setMsg(`${done.length}건에 한꺼번에 지정했습니다.` + keptMsg); setSel([]); setBulk(EMPTY_BULK); }
+    setBusy(false);
   }
   async function addItem() {
     if (!add.need.trim()) { alert("필요한 자료 내용을 입력하세요."); return; }
@@ -69,6 +102,8 @@ export default function RequestRoom({ pid }) {
   if (!pid) return <div className="rr-empty">먼저 상단에서 업무를 선택하세요.</div>;
 
   const filtered = items.filter((it) => filter === "전체" || (filter === "미배정" ? !it.dept_id : it.dept_name === filter));
+  const picked = filtered.filter((it) => sel.includes(it.id));   // 필터로 가려진 건은 건드리지 않는다
+  const allPicked = filtered.length > 0 && picked.length === filtered.length;
   const deptNames = [...new Set(items.map((it) => it.dept_name).filter(Boolean))];
   const counts = REQUEST_STATUS.map((s) => [s, items.filter((it) => it.status === s).length]);
   const overdue = items.filter((it) => it.overdue).length;
@@ -110,11 +145,47 @@ export default function RequestRoom({ pid }) {
         <button className="btn primary" onClick={addItem}>추가</button>
       </div>
 
+      {filtered.length > 0 && (
+        <div className="reqbulk">
+          <label className="pick">
+            <input type="checkbox" checked={allPicked} disabled={busy}
+              onChange={() => setSel(allPicked ? [] : filtered.map((it) => it.id))} />
+            {picked.length ? `${picked.length}건 선택` : `보이는 ${filtered.length}건 모두 선택`}
+          </label>
+          {picked.length === 0
+            ? <span className="hint">여러 건을 고르면 부서·상태·날짜를 한꺼번에 지정할 수 있습니다.</span>
+            : <>
+              <label>부서
+                <select value={bulk.dept_id} onChange={(e) => setBulk({ ...bulk, dept_id: e.target.value })}>
+                  <option value="">그대로</option>
+                  {depts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </select>
+              </label>
+              <label>상태
+                <select value={bulk.status} onChange={(e) => setBulk({ ...bulk, status: e.target.value })}>
+                  <option value="">그대로</option>
+                  {BULK_STATUS.map((s) => <option key={s}>{s}</option>)}
+                </select>
+              </label>
+              <label>요청일
+                <input type="date" value={bulk.requested_at} onChange={(e) => setBulk({ ...bulk, requested_at: e.target.value })} />
+              </label>
+              <label>마감일
+                <input type="date" value={bulk.due_date} onChange={(e) => setBulk({ ...bulk, due_date: e.target.value })} />
+              </label>
+              <button className="btn primary" disabled={busy || !Object.values(bulk).some(Boolean)} onClick={applyBulk}>
+                {busy ? "지정 중…" : `${picked.length}건에 지정`}</button>
+            </>}
+        </div>
+      )}
+
       <div className="reqlist">
         {filtered.length === 0 && <div className="hint" style={{ padding: "12px" }}>표시할 항목이 없습니다. ‘자동 수집’을 누르거나 위에서 직접 추가하세요.</div>}
         {filtered.map((it) => (
           <div className={"reqcard" + (it.overdue ? " overdue" : "")} key={it.id}>
             <div className="rc-main">
+              <input type="checkbox" className="rc-pick" aria-label={`선택: ${it.need}`} disabled={busy} checked={sel.includes(it.id)}
+                onChange={() => setSel((v) => (v.includes(it.id) ? v.filter((x) => x !== it.id) : [...v, it.id]))} />
               <div className="rc-need">{it.need}
                 <span className={"obadge o-" + it.origin}>{ORIGIN_LABEL[it.origin]}</span>
                 {it.node_number && <span className="rc-node">{it.node_number} {it.node_title}</span>}
