@@ -407,7 +407,7 @@ class Builder:
         cid = self.r.char(F_BODY, 10)
         self.emit(self.para_xml(pid, f'<hp:run charPrIDRef="{cid}">{tbl}<hp:t/></hp:run>', page_break=page_break))
 
-    def cell_para(self, segs, face, size, align="CENTER", bold=False, color=C_BLACK, line=130, left=0, indent=0,
+    def cell_para(self, segs, face, size, align="CENTER", bold=False, color=C_BLACK, line=160, left=0, indent=0,
                   small=None, prev=0):
         pid = self.r.para(align=align, left=left, indent=indent, line=line, prev=prev)
         return self.para_xml(pid, self.runs(segs, face, size, bold, color, small_size=small), empty_size=size)
@@ -806,9 +806,10 @@ class Builder:
         if unit:
             pid = self.r.para(align="RIGHT", line=120, keep_next=True)
             self.emit(self.para_xml(pid, self.run(unit, F_GOTHIC, s["caption"])), unit)
-        heights = [1700] * nrow
+        # 원문 실측: 표 칸 줄간격 160%가 가장 많고(국가 기본계획 670곳), 행 높이는 27pt 안팎
+        heights = [2400] * nrow
         self.table(grid, widths, heights, prev=200 if (caption or unit) else 0.5 * s["body"] * 100,
-                   in_margin=(280, 280, 140, 140))
+                   in_margin=(400, 400, 141, 141))
         self.preview.append(" | ".join(cells[0]))
 
     # ── 한 줄씩 해석 ──

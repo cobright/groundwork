@@ -341,7 +341,7 @@ class Linter:
                         self.say(n, "참고", f"표 칸에 제목+문장 — 칸에는 이름만 두고 설명은 표 아래 항목으로: {plain(c)[:20]}…")
                         break
                 k = max(c.count("<br>") + 1 for c in cells)
-                self.add(k * s["table"] * 1.3 + 6)
+                self.add(max(k * s["table"] * 1.6 + 3, 24))
                 continue
             if re.match(r"^<.+>$", line) or line.startswith("(단위"):
                 self.add(s["caption"] * 1.4)
