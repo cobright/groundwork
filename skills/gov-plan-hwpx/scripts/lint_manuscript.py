@@ -162,16 +162,22 @@ class Linter:
         self.seg_h = 0.0          # 쪽 나눔 사이 구간의 높이(pt)
         self.segs = []            # (시작 줄, 높이)
         self.seg_start = 1
+        self.events = []
+        # 쪽당 본문 줄 상한: 최대 줄 수의 85% — 보고서형(15pt·160%)이면 25줄
+        self.line_limit = round(0.85 * self.page_h / (self.p["body"] * self.p["line"] / 100))
 
     def say(self, n, level, msg):
         self.out.append((n, level, msg))
 
     # ── 높이 누적 ──
-    def add(self, pt):
+    def add(self, pt, lines=0, n=0):
+        """높이(pt)를 쌓는다. lines 는 그중 본문 글줄 수(항목·문단·각주) — 쪽당 빽빽함을 센다"""
         self.seg_h += pt
+        self.events.append((pt, lines, n))
 
     def page_break(self, n):
-        self.segs.append((self.seg_start, n - 1, self.seg_h))
+        self.segs.append((self.seg_start, n - 1, self.seg_h, self.events))
+        self.events = []
         self.seg_h = 0.0
         self.seg_start = n
 
@@ -193,7 +199,7 @@ class Linter:
         prev = Builder.LEVEL_PREV.get(mk, 0.3) * s["body"]
         if self.pre == "bosung" and kind == "□":
             size, line_pct = s["h2"], s["line"] / 100
-        self.add(nl * size * line_pct + prev)
+        self.add(nl * size * line_pct + prev, nl, n)
         short = body[:24] + ("…" if len(body) > 24 else "")
         if nl >= 2:
             last = lines[-1]
@@ -398,7 +404,8 @@ class Linter:
                 break
             if not done:
                 close_run()
-                self.add(s["body"] * s["line"] / 100 + s["body"] * 0.3)
+                nl = len(wrap(plain(line), TEXT_W / (s["body"] * 100)))
+                self.add(nl * s["body"] * s["line"] / 100 + s["body"] * 0.3, nl, n)
                 if was_heading and re.search(r"(한다|이다|된다|정한다|있다|없다|니다)\.?\s*$", plain(line)):
                     self.say(n, "참고", "머리 문장이 서술형 — 개조식 문서면 명사형으로(~결정·~관리)")
         close_run()
@@ -449,9 +456,26 @@ class Linter:
         # ── 분량 ──
         H = self.page_h
         total_pages = 0
-        for i, (a, b, h) in enumerate(self.segs):
+        for i, (a, b, h, events) in enumerate(self.segs):
             if h <= 0:
                 continue
+            # 구간을 쪽으로 나눠 쪽마다 본문 글줄을 센다(표·상자는 통째로 다음 쪽으로 간다고 본다)
+            acc, lines, first, last = 0.0, 0, None, None
+            pages_lines = []
+            for pt, nl, ln in events:
+                if acc + pt > H and acc > 0:
+                    pages_lines.append((lines, first, last))
+                    acc, lines, first, last = 0.0, 0, None, None
+                acc += pt
+                lines += nl
+                if ln:
+                    first = first or ln
+                    last = ln
+            pages_lines.append((lines, first, last))
+            for cnt, f, l in pages_lines:
+                if cnt > self.line_limit and f:
+                    self.say(f, "경고", f"빽빽한 쪽 — 줄 {f}~{l} 이 든 쪽에 본문 약 {cnt}줄(상한 {self.line_limit}줄). "
+                                        "덜어 내거나 표로 묶거나 세부는 붙임으로")
             pages = max(1, math.ceil(h / H))
             total_pages += pages
             fill = (h - (pages - 1) * H) / H

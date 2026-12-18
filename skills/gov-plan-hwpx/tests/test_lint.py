@@ -125,6 +125,22 @@ def test_anchor_does_not_tangle_with_bold():
     assert segs == [("월 15만 원", {"bold": True}), ("**", {"anchor": True}), (" 씩 ", {}), ("지급", {"bold": True})], segs
 
 
+def test_dense_page_over_25_lines():
+    # 각주 줄은 작아서 한 쪽에 많이 들어간다 — 본문 글줄이 25줄을 넘는 쪽을 짚는다
+    src = "○ 항목[*]\n" + "\n".join(f"* 풀이 {i} 가나다라마바사" for i in range(1, 2)) + "\n" + \
+          "\n".join(f"- 짧은 항목 {i}" for i in range(14)) + "\n" + \
+          "\n".join(f"※ 참고 {i} 가나다라마바사아자차카타" for i in range(16))
+    out, _ = lint(src, "report")
+    assert any("빽빽한 쪽" in m for _, _, m in out), kinds(out)
+    sparse = "\n".join(f"○ 항목 {i} 가나다라" for i in range(10))
+    assert not any("빽빽한 쪽" in m for _, _, m in lint(sparse, "report")[0])
+
+
+def test_line_limit_is_25_for_report():
+    from lint_manuscript import Linter
+    assert Linter("report").line_limit == 25
+
+
 def test_clean_examples_pass():
     for name, preset in (("example.txt", "report"), ("example_bogojeon.txt", "bosung")):
         out, _ = lint((ROOT / "assets" / name).read_text(encoding="utf-8"), preset)
