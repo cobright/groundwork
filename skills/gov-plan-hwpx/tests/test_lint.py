@@ -95,6 +95,36 @@ def test_section3_gaps_are_caught():
         assert needle in text, f"규칙이 걸리지 않음: {needle}\n{text}"
 
 
+FOOT = """○ (사업대상자) 「지방분권균형발전법」에 따른 인구감소지역 지정 군[*]
+* 인구감소지역 지정('21.10) 69개 군 중 시범사업 기 추진 중인 10개 군 제외
+○ (사업 내용) 주민등록 거주자 대상 1인당 **월 15만 원**[*]씩 지급
+○ 연간 총비용 비교
+* 떠 있는 주석
+| 구분 | 금액[*] |
+| 가 | 1 |
+* 출처: 예산서
+* 금액은 본예산 기준
+○ 순서 틀림[**] 그리고[*]
+** 둘
+* 하나
+"""
+
+
+def test_footnote_pairing():
+    out, _ = lint(FOOT, "report")
+    text = kinds(out)
+    assert any(lv == "오류" and n == 3 and "풀이 없는 각주" in m for n, lv, m in out), text   # 표시만 있고 풀이 없음
+    assert any(n == 5 and "짝 없는 각주" in m for n, _, m in out), text                    # 풀이만 있고 표시 없음
+    assert any(n == 10 and "순서" in m for n, _, m in out), text
+    assert not any(n in (1, 2, 6, 8, 9) and "각주" in m for n, _, m in out), text            # 바른 짝·표 출처는 조용히
+
+
+def test_anchor_does_not_tangle_with_bold():
+    import build_hwpx
+    segs = build_hwpx.parse_inline("**월 15만 원**[**] 씩 **지급**")
+    assert segs == [("월 15만 원", {"bold": True}), ("**", {"anchor": True}), (" 씩 ", {}), ("지급", {"bold": True})], segs
+
+
 def test_clean_examples_pass():
     for name, preset in (("example.txt", "report"), ("example_bogojeon.txt", "bosung")):
         out, _ = lint((ROOT / "assets" / name).read_text(encoding="utf-8"), preset)

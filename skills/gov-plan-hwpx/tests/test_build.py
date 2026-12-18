@@ -42,6 +42,18 @@ def test_heading_lead_chain():
 
 
 
+def test_note_line_sticks_to_its_item():
+    src = "○ 첫 항목 시범 진단[*]\n* 대상: 행복마루 2곳\n○ 다음 항목\n| 가 | 나 |\n| 1 | 2[*] |\n* 표 칸 풀이\n"
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / "t.hwpx"
+        build(src, out)
+        paras = keep_flags(out)
+    flags = {t: k for t, k in paras}
+    assert flags["○ 첫 항목 시범 진단*"], paras      # 풀이 줄과 함께
+    assert flags["[표]"], paras                     # 표도 아래 풀이와 함께
+    assert not flags["○ 다음 항목"], paras           # 풀이가 없는 항목은 묶지 않는다
+
+
 def test_round_trip_examples():
     """만든 hwpx 를 원고로 되돌리면 처음 원고와 같아야 한다(작은따옴표 ’→' 바꿈만 허용)."""
     from hwpx_to_markup import convert

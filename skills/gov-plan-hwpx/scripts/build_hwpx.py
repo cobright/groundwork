@@ -206,9 +206,29 @@ class Registry:
 INLINE = re.compile(r"\*\*(.+?)\*\*|\{\{(.+?)\}\}|__(.+?)__|!!(.+?)!!|\[\[(.+?)\]\]")
 
 
+ANCHOR = {"[***]": "\ue003", "[**]": "\ue002", "[*]": "\ue001"}   # 각주 표시 — 굵게(**)와 엉키지 않게 먼저 감춘다
+ANCHOR_RE = re.compile("([\ue001-\ue003])")
+
+
 def parse_inline(text):
-    """**굵게** {{파랑}} __밑줄__ !!빨강!! [[증빙1]] → [(글, 속성)]"""
+    """**굵게** {{파랑}} __밑줄__ !!빨강!! [[증빙1]] 각주표시[*] → [(글, 속성)]"""
     text = re.sub(r"[‘’](?=\d)", "'", text)    # ’26 → '26 (휴먼명조의 ’는 전각이라 숫자 앞에 틈이 생김)
+    for k, v in ANCHOR.items():
+        text = text.replace(k, v)
+    out = []
+    for txt, at in _parse_marks(text):
+        # 각주 표시는 낱말 바로 뒤에 본문과 같은 크기의 * 로 — 원문 자료(공고문·기본계획)의 방식
+        for piece in ANCHOR_RE.split(txt):
+            if not piece:
+                continue
+            if ANCHOR_RE.fullmatch(piece):
+                out.append(("*" * (ord(piece) - 0xE000), {**at, "anchor": True}))
+            else:
+                out.append((piece, at))
+    return out
+
+
+def _parse_marks(text):
     out, pos = [], 0
     for m in INLINE.finditer(text):
         if m.start() > pos:
@@ -302,6 +322,8 @@ class Builder:
             sz = small_size if (at.get("small") and small_size) else size
             if at.get("note") and small_size:
                 sz = small_size - 2
+            if at.get("anchor"):
+                sz = size                      # 표시는 괄호 안에 있어도 본문 크기
             xs.append(self.run(txt, face, sz, at.get("bold", base_bold), at.get("color", base_color),
                                at.get("underline", False)))
         return "".join(xs)
@@ -317,6 +339,18 @@ class Builder:
         self.out.append(xml)
         if text and len(self.preview) < 40:
             self.preview.append(text)
+
+    def keep_prev(self):
+        """바로 앞 문단(항목·표)에 '다음 문단과 함께'를 건다 — 각주 풀이 줄이 혼자 다음 쪽으로 떨어지지 않게"""
+        if not self.out:
+            return
+        m = re.search(r'paraPrIDRef="(\d+)"', self.out[-1])
+        pid = m.group(1)
+        key = next((k for k, v in self.r.paras.items() if str(v) == pid), None)
+        if key is None or key[-1]:
+            return
+        new = self.r.para(*key[:-1], keep_next=True)
+        self.out[-1] = self.out[-1].replace(f'paraPrIDRef="{pid}"', f'paraPrIDRef="{new}"', 1)
 
     def spacer(self, size=6, keep_next=False):
         """작은 빈 줄(2~8pt) — 상자·표 앞뒤 간격을 맞출 때 쓰는 공무원 문서의 기법.
@@ -746,7 +780,7 @@ class Builder:
             grid.append(row)
         if caption:
             pid = self.r.para(align="CENTER", prev=0.5 * s["body"] * 100, line=130, keep_next=True)
-            self.emit(self.para_xml(pid, self.run(caption, F_GOTHIC, s["caption"] + 1, True)), caption)
+            self.emit(self.para_xml(pid, self.runs(parse_inline(caption), F_GOTHIC, s["caption"] + 1, True)), caption)
         if unit:
             pid = self.r.para(align="RIGHT", line=120, keep_next=True)
             self.emit(self.para_xml(pid, self.run(unit, F_GOTHIC, s["caption"])), unit)
@@ -914,6 +948,7 @@ class Builder:
                 if kind == "*":
                     stars, text = m.group(1), m.group(2)
                     x, t = self.level(stars, stars, text, in_box)
+                    self.keep_prev()
                 elif kind in ("→", "①"):
                     x, t = self.level(kind, m.group(1), m.group(2), in_box)
                 elif kind == "○":

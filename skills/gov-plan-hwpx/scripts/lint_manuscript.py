@@ -49,7 +49,9 @@ INLINE = re.compile(r"\*\*(.+?)\*\*|\{\{(.+?)\}\}|__(.+?)__|!!(.+?)!!|\[\[(.+?)\
 def plain(s):
     """강조 표시를 걷어 실제 찍힐 글자만"""
     s = re.sub(r"\[\[(.+?)\]\]", r"【\1】", s)
+    s = re.sub(r"\[(\*{1,3})\]", lambda m: "\ue000" * len(m.group(1)), s)   # 각주 표시는 남긴다
     s = re.sub(r"\*\*|\{\{|\}\}|__|!!", "", s)
+    s = s.replace("\ue000", "*")
     return re.sub(r"[‘’](?=\d)", "'", s)
 
 
@@ -90,6 +92,63 @@ LEVELS = [
     (re.compile(r"^[①-⑳❶-❿➊-➓]\s*(.*)$"), "①"),
 ]
 DEPTH = {"□": 1, "○": 2, "①": 2, "-": 3, "·": 4}
+
+
+ANCHOR_IN = re.compile(r"\[(\*{1,3})\]")
+NOTE_LINE = re.compile(r"^(\*{1,3})\s+(.*)$")
+
+
+def check_anchors(lines):
+    """각주 짝 맞추기: 본문 낱말 뒤 [*] ↔ 바로 아래 '* 풀이' 줄.
+    주인(각주가 매달리는 줄)은 바로 앞의 항목·문단·표 묶음이다. ※ 줄은 끼어도 주인을 바꾸지 않는다."""
+    out = []
+    owner = None        # dict(n, kind, anchors=[k...], noted=set())
+
+    def close():
+        if not owner:
+            return
+        ks = owner["anchors"]
+        for k in sorted(set(ks) - owner["noted"]):
+            out.append((owner["n"], "오류", f"풀이 없는 각주 표시 {'*' * k} — 바로 아래에 '{'*' * k} 풀이' 줄을 둘 것"))
+        if ks:
+            uniq = sorted(set(ks))
+            if len(uniq) > 3:
+                out.append((owner["n"], "경고", f"한 곳에 각주 {len(uniq)}개 — 3개까지. 문장을 나눌 것"))
+            if uniq != list(range(1, len(uniq) + 1)) or (owner["kind"] != "표" and ks != uniq):
+                out.append((owner["n"], "경고", "각주 표시 순서 — * → ** → *** 차례로, 같은 표시를 두 번 쓰지 않음"))
+
+    for n, raw in enumerate(lines, 1):
+        line = raw.strip()
+        if not line or line.startswith("%%") or line.startswith("※") or line.startswith(">"):
+            continue
+        m = NOTE_LINE.match(line)
+        if m:
+            k, body = len(m.group(1)), m.group(2)
+            if re.match(r"^(출처|자료)\s*[:：]", body):
+                if owner:
+                    owner["noted"].add(k) if k in owner["anchors"] else None
+                continue                                   # 출처 줄은 표시 없이 달아도 된다
+            if not owner:
+                out.append((n, "경고", "주인 없는 각주 줄 — 위에 [*] 를 단 항목이 없음"))
+            elif k in owner["anchors"]:
+                owner["noted"].add(k)
+            elif owner["kind"] == "표":
+                out.append((n, "참고", f"표 아래 각주에 짝 표시가 없음 — 특정 칸을 풀이하면 그 칸에 [{'*' * k}] 를 달 것"))
+            else:
+                out.append((n, "경고", f"짝 없는 각주 — 바로 위 줄(줄 {owner['n']})에 [{'*' * k}] 표시가 없음. "
+                                       "풀이하는 낱말 바로 뒤에 [*] 를 달 것"))
+            continue
+        is_table = line.startswith("|") or re.match(r"^<.+>$", line) or line.startswith("(단위")
+        anchors = [len(a) for a in ANCHOR_IN.findall(line)]
+        if is_table and owner and owner["kind"] == "표":
+            owner["anchors"].extend(anchors)
+            continue
+        close()
+        owner = dict(n=n, kind="표" if is_table else "줄", anchors=anchors, noted=set())
+        if line.startswith("@") or line.startswith("[") and not anchors:
+            owner = None if not anchors else owner
+    close()
+    return out
 
 
 class Linter:
@@ -400,7 +459,7 @@ class Linter:
 
 def lint(text, preset="report"):
     L = Linter(preset)
-    out = L.run(text.splitlines())
+    out = L.run(text.splitlines()) + check_anchors(text.splitlines())
     order = {"오류": 0, "경고": 1, "참고": 2}
     out.sort(key=lambda x: (order[x[1]], x[0]))
     return out, L.total_pages

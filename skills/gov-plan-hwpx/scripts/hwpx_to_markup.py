@@ -65,11 +65,13 @@ class Doc:
         if not marks:
             return "".join(t for t, _ in segs)
         # 줄 전체가 굵으면 서식이 저절로 굵힌 것(표 머리·→ 결과·표 제목) — 표시하지 않는다
-        all_bold = all(c.get("bold") for t, c in segs if t.strip())
+        all_bold = all(c.get("bold") for t, c in segs if t.strip() and not re.fullmatch(r"\*{1,3}", t))
         out = []
         for i, (t, c) in enumerate(segs):
             color = (c.get("color") or "#000000").upper()
-            if re.fullmatch(r"【증빙\d+】", t.strip()):
+            if re.fullmatch(r"\*{1,3}", t):
+                out.append(f"[{t}]")                       # 낱말 뒤 각주 표시
+            elif re.fullmatch(r"【증빙\d+】", t.strip()):
                 out.append(t.replace("【", "[[").replace("】", "]]"))
             elif color == "#0000FF" and c.get("bold"):
                 out.append("{{" + t + "}}")
