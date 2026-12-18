@@ -33,6 +33,10 @@ description: 한글(hwpx) 공문서·계획서·보고서·공고문·공모 예
    - `report`: 본문 휴먼명조 15pt(중앙부처 보고서·공고문형) / `compact`: 13pt·줄간격 160%(공모 예비계획서 지정 서식)
    - `navy`: 남색 머리 표(보성군 제출본 스타일) / `gray`: 회색 머리·2중선·옆선 없음(중앙부처) / `sky`: 공고문형
    - **보성군 보고전은 `--preset bosung --table plain`** 이고, 원고를 반드시 `@보성머리`(로고 + 부서·날짜·보고자 칸) → `@보고전제목`(녹색 띠) → `[요약]`으로 시작한다. 이 머리는 빼거나 바꾸지 않는다. 예시 `assets/example_bogojeon.txt`
+   변환할 때 **원고 점검기**(`lint_manuscript.py`)가 함께 돌아 너저분해질 곳을 짚는다:
+   줄 끝 넘침, 강조 과다, 하나뿐인 하위 항목, 서술형 종결, 표기 혼용, 쪽 아래 빈 곳, 보고전 1쪽 초과.
+   **경고가 0이 될 때까지 원고를 고친 뒤** 전달한다(오류·경고는 사용자에게 넘기지 않는다).
+   점검만 따로: `python3 scripts/lint_manuscript.py 원고.txt --preset bosung`
 5. **눈으로 확인한다.**
    ```bash
    python3 scripts/preview_hwpx.py 결과.hwpx 미리보기.html
@@ -43,6 +47,11 @@ description: 한글(hwpx) 공문서·계획서·보고서·공고문·공모 예
    빈 곳이 크면 내용을 당기거나 요약 표·`@흐름` 도식으로 채운다.
 6. **(가능하면) 스키마 검사**: `pip install python-hwpx` 후 `hwpx-validate 결과.hwpx`.
 7. hwpx를 전달하고, 한글에서 마무리할 것(자간 좁게 Alt+Shift+N, 사진 넣기)을 한 줄로 알린다.
+
+## 절제 규칙 (너저분함을 막는 한도 — 자세히는 03 문서 7절)
+
+상자는 대제목당 2개까지(보고전은 요약 1·결론 1), 굵게는 한 항목에 1~2곳, 파랑은 상자 안에만, 빨강은 문서에 1곳,
+한 항목 1~2줄, 둘째 줄에 한두 낱말만 남기지 않기, 하위 항목이 하나뿐이면 만들지 않기.
 
 ## 핵심 규칙 요약 (자세한 값은 01)
 
@@ -63,6 +72,11 @@ description: 한글(hwpx) 공문서·계획서·보고서·공고문·공모 예
 |---|---|
 | `scripts/build_hwpx.py` | 마크업 → hwpx (표준 라이브러리만, 기반 서식 `assets/skeleton.hwpx`) |
 | `scripts/preview_hwpx.py` | hwpx → 어림 미리보기 HTML(한글 없이 조판 확인) |
+| `scripts/lint_manuscript.py` | 원고 점검(절제 규칙·줄 끝·표기·분량). 변환 때 자동 실행, 고치지는 않음 |
+| `tests/test_lint.py` | 점검기 시험(일부러 너저분한 원고에서 규칙마다 걸리는지) — `python3 tests/test_lint.py` |
 | `scripts/inspect_hwpx.py` | hwpx 서식 분석(문단·글자 서식, 기호별 집계, 테두리, 용지) — 새 모범 문서를 받으면 이걸로 규칙을 보강 |
+
+들여쓰기(기호 다음 둘째 줄 위치)는 글자 폭 어림값이다(`Builder.MARK_EM`). 한글에서 어긋남이 확인되면 그 값만 고친다.
+`XML 읽기는 defusedxml` — 없으면 `pip install defusedxml`.
 
 새 모범 문서를 분석해 규칙이 달라지면 01·02 문서와 스크립트의 PRESETS·TABLE_THEMES 값을 함께 고친다.

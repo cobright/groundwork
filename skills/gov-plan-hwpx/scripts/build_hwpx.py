@@ -20,6 +20,8 @@ def escape(s):
     return _html_escape(s, quote=False)
 
 HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
 SKELETON = HERE.parent / "assets" / "skeleton.hwpx"
 
 PAGE_W, PAGE_H = 59528, 84188          # A4 (HWPUNIT, 1pt = 100, 1mm ≒ 283.5)
@@ -262,7 +264,8 @@ def shrink_parens(segs, lead_label=True):
             for p in parts:
                 if not p:
                     continue
-                if p.startswith("(") and p.endswith(")") and len(p) > 2:
+                # 요일 (월)·(안)처럼 한 글자 괄호는 줄이지 않는다 — 한 줄에 글자 크기가 자꾸 바뀌면 산만하다
+                if p.startswith("(") and p.endswith(")") and len(p) > 3 and p[1:-1] not in ("안",):
                     out.append((p, {**at, "small": True}))
                 else:
                     out.append((p, at))
@@ -1000,12 +1003,16 @@ def main():
     ap.add_argument("--preset", default="report", choices=PRESETS)
     ap.add_argument("--table", default="navy", choices=TABLE_THEMES)
     ap.add_argument("--logo", help="보고전 머리 왼쪽에 넣을 로고 그림(png)")
+    ap.add_argument("--no-lint", action="store_true", help="원고 점검을 건너뛴다")
     a = ap.parse_args()
     if a.logo:
         global LOGO
         LOGO = Path(a.logo)
     n = build(Path(a.src).read_text(encoding="utf-8"), a.out, a.preset, a.table)
     print(f"완료: {a.out} (문단 {n}개, 서식 {a.preset}, 표 {a.table})")
+    if not a.no_lint:
+        from lint_manuscript import report       # 너저분해질 곳을 함께 알린다(고치지는 않는다)
+        report(Path(a.src).read_text(encoding="utf-8"), a.preset)
 
 
 if __name__ == "__main__":
