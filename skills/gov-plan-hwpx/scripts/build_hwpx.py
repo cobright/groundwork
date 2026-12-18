@@ -139,10 +139,15 @@ class Registry:
             return self.paras[key]
         pid = self.next_para
         self.next_para += 1
-        m = (f'<hh:margin><hc:intent value="{int(indent)}" unit="HWPUNIT"/><hc:left value="{int(left)}" unit="HWPUNIT"/>'
-             f'<hc:right value="0" unit="HWPUNIT"/><hc:prev value="{int(prev)}" unit="HWPUNIT"/>'
-             f'<hc:next value="{int(next)}" unit="HWPUNIT"/></hh:margin>'
-             f'<hh:lineSpacing type="PERCENT" value="{line}" unit="HWPUNIT"/>')
+        def margin(k):
+            # 한글은 여백 값을 두 번 적는다: hp:case(HwpUnitChar — 실제 값)와 hp:default(옛 단위 — 실제 값의 2배).
+            # 실물 문서(국가 기본계획 3,334곳·공고문 245곳)가 모두 default = 2×case. 같은 값을 적으면
+            # default 를 읽는 한글에서 들여쓰기·간격이 절반이 된다(사용자 지적: 줄 머리가 어긋남, 간격이 촘촘함).
+            return (f'<hh:margin><hc:intent value="{int(indent) * k}" unit="HWPUNIT"/>'
+                    f'<hc:left value="{int(left) * k}" unit="HWPUNIT"/>'
+                    f'<hc:right value="0" unit="HWPUNIT"/><hc:prev value="{int(prev) * k}" unit="HWPUNIT"/>'
+                    f'<hc:next value="{int(next) * k}" unit="HWPUNIT"/></hh:margin>'
+                    f'<hh:lineSpacing type="PERCENT" value="{line}" unit="HWPUNIT"/>')
         self.para_xml.append(
             f'<hh:paraPr id="{pid}" tabPrIDRef="0" condense="0" fontLineHeight="0" snapToGrid="0" '
             f'suppressLineNumbers="0" checked="0"><hh:align horizontal="{align}" vertical="BASELINE"/>'
@@ -150,8 +155,8 @@ class Registry:
             f'<hh:breakSetting breakLatinWord="KEEP_WORD" breakNonLatinWord="KEEP_WORD" widowOrphan="0" '
             f'keepWithNext="{1 if keep_next else 0}" keepLines="0" pageBreakBefore="0" lineWrap="BREAK"/>'
             f'<hh:autoSpacing eAsianEng="0" eAsianNum="0"/>'
-            f'<hp:switch><hp:case hp:required-namespace="http://www.hancom.co.kr/hwpml/2016/HwpUnitChar">{m}'
-            f'</hp:case><hp:default>{m}</hp:default></hp:switch>'
+            f'<hp:switch><hp:case hp:required-namespace="http://www.hancom.co.kr/hwpml/2016/HwpUnitChar">{margin(1)}'
+            f'</hp:case><hp:default>{margin(2)}</hp:default></hp:switch>'
             f'<hh:border borderFillIDRef="{self.plain_border if hasattr(self, "plain_border") else 1}" '
             f'offsetLeft="0" offsetRight="0" offsetTop="0" offsetBottom="0" connect="0" ignoreMargin="0"/></hh:paraPr>')
         self.paras[key] = pid
@@ -332,6 +337,7 @@ class Builder:
         self.z = 0
         self.width = TABLE_W
         self.just_heading = False   # 바로 앞이 제목·띠였나 — 머리 문장을 제목에 묶는 데 쓴다
+        self.parent_text = None     # 바로 앞 항목의 글자 시작점 — 각주 줄을 그 아래에 맞춘다(표·띠 뒤엔 None)
         self.images = []          # (아이디, 파일 이름, 바이트, 가로px, 세로px)
 
     # ── 기초 부품 ──
@@ -486,6 +492,7 @@ class Builder:
         """after: 표 아래 간격. 표·상자·흐름도 다음 덩어리가 표 테두리에 붙어 보이지 않게 기본 6pt(0.4×본문)를 둔다.
         제목 띠·표지·보고전 머리처럼 다음 줄과 붙어야 하는 표는 after=0."""
         tbl = self._table_xml(grid, widths, heights, outer_bf, in_margin, out_tb)
+        self.parent_text = None
         if after is None:
             after = 0.4 * self.p["body"] * 100
         pid = self.r.para(align=align, prev=prev, next=after, line=100, keep_next=keep_next)
@@ -501,9 +508,11 @@ class Builder:
     # 기호 + 빈칸 한 개의 폭(그 기호 글자 크기 기준 em). 휴먼명조: 빈칸 0.5em, □○·→① 1em, 하이픈 0.33em
     MARK_EM = {"□": 1.5, "○": 1.5, "-": 0.83, "·": 1.5, "→": 1.5, "①": 1.5,
                "*": 0.9, "**": 1.45, "***": 2.0, "※": 1.35}
-    # 기호 시작 위치(본문 글자 크기 기준 em)
-    MARK_START = {"□": 0, "○": 0.5, "-": 1.5, "·": 2.0, "→": 2.0, "①": 0.5,
-                  "*": 1.6, "**": 1.6, "***": 1.6, "※": 0.5}
+    # 기호 시작 위치(본문 글자 크기 기준 em). 사용자가 한글에서 맞춘 수정본에 맞춘 값 — ○는 여백에 거의 붙고,
+    # -는 반 글자 남짓 들어가 ○의 글자 시작점 아래쯤에서 글이 시작한다. (예전 값은 이것의 2배였는데, 여백을 절반으로
+    # 읽는 한글에서 이 자리로 보였고 사용자가 이 기호 자리를 받아들였다 — 둘째 줄 머리만 고쳤다.)
+    MARK_START = {"□": 0, "○": 0.25, "-": 0.75, "·": 1.0, "→": 1.0, "①": 0.25,
+                  "*": 0.8, "**": 0.8, "***": 0.8, "※": 0.25}
 
     def level_geom(self, kind):
         """기호 시작 위치와 둘째 줄부터의 글 시작 위치(HWPUNIT) — 내어쓰기로 줄 머리를 맞춘다."""
@@ -530,6 +539,11 @@ class Builder:
         face = F_GOTHIC if note else F_BODY
         size = s["note"] if note else s["body"]
         start, textpos = self.level_geom(kind)
+        if note and kind != "※" and self.parent_text is not None:
+            # 항목 아래 각주(*) 줄은 그 항목의 글자 시작점 아래에 둔다 — 어느 항목의 풀이인지 줄 위치로 드러나게(사용자 수정본)
+            start, textpos = self.parent_text, self.parent_text + (textpos - start)
+        if not note:
+            self.parent_text = textpos
         prev = 0 if in_box and kind == "□" else self.LEVEL_PREV[kind] * s["body"] * 100
         # 표·상자 바로 아래 각주·출처 줄: 띄움은 표의 아래 간격(after, 6pt)이 맡는다 — 여기서 더하면 표와 멀어진다
         pid = self.r.para(left=start, indent=-(textpos - start), prev=prev, line=s["line"] if not note else 140)
@@ -547,6 +561,7 @@ class Builder:
 
     def plain(self, text, align="JUSTIFY", face=F_BODY, size=None, bold=False, prev=0, line=None, keep_next=False):
         size = size or self.p["body"]
+        self.parent_text = None
         pid = self.r.para(align=align, prev=prev, line=line or self.p["line"], keep_next=keep_next)
         segs = parse_inline(text)
         return self.para_xml(pid, self.runs(segs, face, size, bold, small_size=None)), text

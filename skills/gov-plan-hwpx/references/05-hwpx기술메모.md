@@ -15,7 +15,9 @@ hwpx는 ZIP이다. `mimetype`(압축 없음, 맨 앞) → `version.xml` → `Con
 
 - 글자 크기 `height="1500"` = 15pt. 자간 `spacing hangul="-5"` = −5%. 장평 `ratio`.
 - 문단 여백 `<hc:left>`, 들여쓰기 `<hc:intent>`(음수 = 내어쓰기: 첫 줄은 left, 둘째 줄부터 left+|intent|), `<hc:prev>` 위 간격, `<hh:lineSpacing type="PERCENT" value="160">`.
-- 문단모양은 `<hp:switch><hp:case …HwpUnitChar>`와 `<hp:default>`에 같은 값을 두 번 쓴다.
+- 문단모양은 `<hp:switch><hp:case …HwpUnitChar>`와 `<hp:default>`에 두 번 쓰되, **default 의 여백 값(intent·left·right·prev·next)은 case 의 2배**다.
+  실물 문서 전부가 그렇다(국가 기본계획 3,334곳·공고문 245곳). 같은 값을 적으면 default 를 읽는 한글에서 들여쓰기·간격이 절반으로 보인다
+  (사용자 지적: 둘째 줄 머리가 어긋나고 간격이 촘촘함). 줄간격(lineSpacing)은 두 곳 같은 값.
 - 테두리 선 종류: `SOLID`, `DASH`, `DOT`, `DOUBLE_SLIM`, `NONE` / 굵기 `"0.12 mm"`, `"0.4 mm"`, `"0.5 mm"`.
 - 바탕: `<hc:winBrush faceColor>` 또는 `<hc:gradation type="LINEAR">` + `<hc:color>` 2개.
 

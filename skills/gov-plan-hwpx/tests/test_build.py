@@ -126,6 +126,45 @@ def test_object_paragraphs_use_standard_line_spacing():
         assert not bad, f"{preset}: 표준({std}%)이 아니거나 위아래 간격이 남은 문단 {bad[:5]}"
 
 
+def test_legacy_margins_are_doubled():
+    """여백 값은 hp:default 에 hp:case 의 2배로 적는다 — 실물 한글 문서 전부가 그렇다(국가 기본계획 3,334곳).
+    같은 값을 적으면 default 를 읽는 한글에서 들여쓰기·간격이 절반이 된다(사용자 지적)."""
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / "t.hwpx"
+        build((ROOT / "assets" / "example.txt").read_text(encoding="utf-8"), out)
+        head = zipfile.ZipFile(out).read("Contents/header.xml").decode()
+    checked = 0
+    for m in re.finditer(r'<hp:case[^>]*>(<hh:margin>.*?)</hp:case><hp:default>(.*?)</hp:default>', head, re.S):
+        for k in ("intent", "left", "prev", "next"):
+            a = int(re.search(rf'<hc:{k} value="(-?\d+)"', m.group(1)).group(1))
+            b = int(re.search(rf'<hc:{k} value="(-?\d+)"', m.group(2)).group(1))
+            assert b == 2 * a, (k, a, b)
+            checked += a != 0
+    assert checked > 10
+
+
+def test_note_aligns_under_parent_text():
+    """항목 아래 * 줄은 바로 위 항목의 글자 시작점에서 시작한다(사용자 수정본) — ○ 아래와 - 아래가 서로 다르다."""
+    from build_hwpx import Builder, Registry, SKELETON
+    reg = Registry(zipfile.ZipFile(SKELETON).read("Contents/header.xml").decode())
+    b = Builder(reg, "report", "navy")
+    _, text_o = b.level_geom("○")
+    _, text_d = b.level_geom("-")
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / "t.hwpx"
+        build("○ 항목 하나[*]\n* 풀이 하나\n- 아래 항목[*]\n* 풀이 둘\n", out)
+        z = zipfile.ZipFile(out)
+        head, sec = z.read("Contents/header.xml").decode(), z.read("Contents/section0.xml").decode()
+    left = {m.group(1): int(m.group(2)) for m in
+            re.finditer(r'<hh:paraPr id="(\d+)".*?<hp:case.*?<hc:left value="(-?\d+)"', head, re.S)}
+    def start(text):
+        for m in re.finditer(r'<hp:p [^>]*paraPrIDRef="(\d+)"[^>]*>(.*?)</hp:p>', sec, re.S):
+            if text in "".join(re.findall(r"<hp:t>(.*?)</hp:t>", m.group(2))):
+                return left[m.group(1)]
+    assert start("풀이 하나") == int(text_o)
+    assert start("풀이 둘") == int(text_d)
+
+
 def test_note_under_table_has_gap():
     """표 바로 아래 '* 출처' 줄은 빈 줄로 띄우고(사용자 지적), 항목 아래 각주 풀이는 붙인다."""
     with tempfile.TemporaryDirectory() as d:
