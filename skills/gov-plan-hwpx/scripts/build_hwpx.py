@@ -642,7 +642,11 @@ class Builder:
         blank(7)
         if org:
             spaced = "   ".join(" ".join(w) for w in org.split())   # 글자 사이 한 칸, 낱말 사이 세 칸
-            self.emit(self.para_xml(pc, self.run(spaced, F_HEAD, 25)), org)
+            # 기관명이 길면(예: 전남광주통합특별시 보성군) 25pt로는 한 줄을 넘칠 수 있다 — 한 줄에 들도록 글자를 줄인다
+            units = sum(0.5 if c == " " else 1 for c in spaced)
+            width_pt = self.width / 100
+            osize = max(18, min(25, int(0.85 * width_pt / units)))
+            self.emit(self.para_xml(pc, self.run(spaced, F_HEAD, osize)), org)
         self.pending_break = True
 
     # ── 보성군 보고전 머리 ──

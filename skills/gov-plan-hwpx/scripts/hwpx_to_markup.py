@@ -125,8 +125,9 @@ def convert(path):
             c = segs[0][1] if segs else {}
             face, size = c.get("face", ""), c.get("size", 0)
             al = d.align.get(p.get("paraPrIDRef"), "JUSTIFY")
-            if cover is not None and cover.get("title") and "헤드라인" in face and size >= 20:
-                if size >= 24 and not re.search(r"\d", raw):
+            if cover is not None and cover.get("title") and "헤드라인" in face and size >= 18:
+                # 기관명은 길면 글자를 줄여 넣으므로(18~25pt) 크기가 아니라 '숫자 없음'으로 날짜와 가른다
+                if not re.search(r"\d", raw):
                     cover["org"] = " ".join(w.replace(" ", "") for w in re.split(r"\s{2,}", raw))
                     t = cover
                     out.append(f"@표지 {t['title']} | {t.get('sub', '')} | {t.get('date', '')} | {t.get('org', '')}")
