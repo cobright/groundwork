@@ -18,6 +18,9 @@ NS = {"hh": "http://www.hancom.co.kr/hwpml/2011/head", "hp": "http://www.hancom.
       "hc": "http://www.hancom.co.kr/hwpml/2011/core"}
 HP = "{%s}" % NS["hp"]
 ROMAN = "ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ"
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
+from build_hwpx import PALETTES  # noqa: E402 — 보고전 요지 상자는 한 벌마다 바탕색이 다르다
+SUMMARY_FILLS = {p["summary"].upper() for p in PALETTES.values()}
 
 
 class Doc:
@@ -193,7 +196,7 @@ def convert(path):
                 out.append(f"[참고 {t0.strip('【】 ').strip()}]")
                 out.extend(_inner_lines(d, cells[0]["paras"][1:]))
                 out.append("[/참고]")
-            elif (cells[0]["bf"].get("fill") or "").upper() == "#FFF4D6":
+            elif (cells[0]["bf"].get("fill") or "").upper() in SUMMARY_FILLS:
                 out.append("[요약]")
                 out.extend(flat)
                 out.append("[/요약]")

@@ -51,8 +51,8 @@ F_GOTHIC = "맑은 고딕"
 F_BOX = "한컴 윤고딕 240"
 
 C_BLACK = "#000000"
-# 색은 아래 PALETTES 한 벌에서만 꺼낸다(문서 안에서 색을 섞지 않는다). 보성 보고전 머리(로고 칸 민트·요지 상자 미색·녹색 띠)는
-# 군 공식 양식 그대로라 예외로 고정한다.
+# 색은 아래 PALETTES 한 벌에서만 꺼낸다(문서 안에서 색을 섞지 않는다). 보성 보고전 머리(정보 칸·제목 띠·요지 상자)도
+# 한 벌을 따른다(head_key·title_bar·summary). 녹색 한 벌의 이 세 값은 군 공식 보고전 양식 그대로다.
 
 # 색 한 벌 — 한 문서 안에서는 이 한 벌의 색만 쓴다(문서마다 고른다). 역할 이름으로만 부른다.
 #   deep: 핵심 상자 제목띠   dark: 표 머리·꼬리표·대제목 선·흐름도 테두리·【증빙】   mid: 문서 제목 윗띠·표지 윗띠
@@ -60,13 +60,18 @@ C_BLACK = "#000000"
 #   band: 문서 제목·표지 아랫띠 그라데이션   accent: 상자 안 핵심어   ref: 참고 상자 제목
 PALETTES = {
     "파랑": dict(deep="#0D2B55", dark="#1F4E79", mid="#2E75B6", bright="#0089FF", light="#E8F0FB", pale="#F2F6FC",
-               grad="#D6EAFE", band=("#0080C0", "#3CBFFF"), accent="#0000FF", ref="#0F71A1"),
+               grad="#D6EAFE", band=("#0080C0", "#3CBFFF"), accent="#0000FF", ref="#0F71A1",
+               head_key="#D6EAFE", title_bar=("#BDD7EE", "#2E75B6"), summary="#EAF2FB"),
     "녹색": dict(deep="#274E13", dark="#38761D", mid="#6A9E48", bright="#6AA84F", light="#E9F3E1", pale="#F4F9F0",
-               grad="#D9EAD3", band=("#6A9E48", "#B6D7A8"), accent="#38761D", ref="#38761D"),
+               grad="#D9EAD3", band=("#6A9E48", "#B6D7A8"), accent="#38761D", ref="#38761D",
+               # 보성 보고전 머리: 녹색은 군 공식 양식 값 그대로(민트 칸·녹색 띠·미색 요지 상자)
+               head_key="#CDF2E4", title_bar=("#C8E1A9", "#6A9E48"), summary="#FFF4D6"),
     "주황": dict(deep="#5E2A0A", dark="#A0470F", mid="#C55A11", bright="#E07B2A", light="#FBE9DB", pale="#FDF4EC",
-               grad="#F8DCC6", band=("#C55A11", "#F4B183"), accent="#C55A11", ref="#A0470F"),
+               grad="#F8DCC6", band=("#C55A11", "#F4B183"), accent="#C55A11", ref="#A0470F",
+               head_key="#F8DCC6", title_bar=("#F4B183", "#C55A11"), summary="#FDF0E4"),
     "흑백": dict(deep="#262626", dark="#404040", mid="#595959", bright="#7F7F7F", light="#EDEDED", pale="#F6F6F6",
-               grad="#E0E0E0", band=("#595959", "#BFBFBF"), accent="#000000", ref="#262626"),
+               grad="#E0E0E0", band=("#595959", "#BFBFBF"), accent="#000000", ref="#262626",
+               head_key="#E0E0E0", title_bar=("#BFBFBF", "#595959"), summary="#F2F2F2"),
 }
 COLOR_ALIASES = {"blue": "파랑", "green": "녹색", "orange": "주황", "gray": "흑백", "grey": "흑백", "mono": "흑백"}
 
@@ -678,7 +683,7 @@ class Builder:
         for i, (k, v) in enumerate(rows):
             top = sol if i == 0 else (dot if i == 1 else None)
             bot = sol if i == n - 1 else (dot if i == 0 else None)
-            bk = self.r.border(sol, dot if i == 0 else None, top, bot, fill="#CDF2E4" if i == 0 else None)
+            bk = self.r.border(sol, dot if i == 0 else None, top, bot, fill=self.pal["head_key"] if i == 0 else None)
             bv = self.r.border(dot if i == 0 else None, sol, top, bot)
             kc = self.r.char(F_INFO, 12, spacing=-10)
             vc = self.r.char(F_INFO, 12, spacing=-11)
@@ -702,14 +707,14 @@ class Builder:
         pid = self.r.para(align="CENTER", prev=500, line=130)
         cid = self.r.char(F_HEAD, 24, spacing=-10, ratio=85)
         self.emit(self.para_xml(pid, f'<hp:run charPrIDRef="{cid}"><hp:t>{escape(title)}</hp:t></hp:run>'), title)
-        bf = self.r.border(grad=("#C8E1A9", "#6A9E48"), angle=90)
+        bf = self.r.border(grad=self.pal["title_bar"], angle=90)
         thin = self.para_xml(self.r.para(line=50), "", empty_size=1)     # 1pt 빈 문단 — 칸이 글자 높이로 커지지 않게
         self.table([[dict(paras=[thin], bf=bf)]], [self.width], [400], prev=100, in_margin=(0, 0, 0, 0))
         self.title = self.title or title
 
     def summary(self, lines):
         """[요약] … [/요약] — 보고 요지 상자: 0.4mm 테두리, 옅은 미색 바탕, HY헤드라인M 14 가운데"""
-        bf = self.r.border(*([("SOLID", 0.4, "#000000")] * 4), fill="#FFF4D6")
+        bf = self.r.border(*([("SOLID", 0.4, "#000000")] * 4), fill=self.pal["summary"])
         pid = self.r.para(align="CENTER", line=135)
         paras = [self.para_xml(pid, self.runs(parse_inline(x.strip()), F_HEAD, self.p["body"] - 1))
                  for x in lines if x.strip()]

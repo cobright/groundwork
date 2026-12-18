@@ -113,6 +113,24 @@ def test_one_color_set_per_document():
         assert not extra, f"{name} 문서에 다른 색이 섞임: {sorted(extra)}"
 
 
+def test_bogojeon_follows_color_set():
+    """보성 보고전도 색 한 벌을 따른다. 녹색은 군 공식 양식 값 그대로, 다른 벌은 섞이지 않고 원고로 되돌아온다."""
+    from build_hwpx import PALETTES
+    from hwpx_to_markup import convert
+    src = (ROOT / "assets" / "example_bogojeon.txt").read_text(encoding="utf-8")
+    for name, pal in PALETTES.items():
+        allowed = {v.upper() for v in pal.values() if isinstance(v, str)}
+        allowed |= {c.upper() for k in ("band", "title_bar") for c in pal[k]}
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "b.hwpx"
+            build(src, out, "bosung", "plain", name)
+            extra = colors_used(out) - allowed
+            assert not extra, f"{name} 보고전에 다른 색이 섞임: {sorted(extra)}"
+            assert "[요약]" in convert(out), f"{name} 보고전의 요약 상자를 되돌리지 못함"
+    g = PALETTES["녹색"]
+    assert (g["head_key"], g["title_bar"], g["summary"]) == ("#CDF2E4", ("#C8E1A9", "#6A9E48"), "#FFF4D6")
+
+
 def test_round_trip_examples():
     """만든 hwpx 를 원고로 되돌리면 처음 원고와 같아야 한다(작은따옴표 ’→' 바꿈만 허용)."""
     from hwpx_to_markup import convert
