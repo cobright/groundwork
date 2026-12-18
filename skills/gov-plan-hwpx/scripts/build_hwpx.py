@@ -400,14 +400,16 @@ class Builder:
                 w = sum(widths[ci:ci + cs])
                 h = sum(heights[ri:ri + rs])
                 body = "".join(cell["paras"]) or self.para_xml(self.r.para(align="CENTER", line=130), "")
+                own = cell.get("margin")          # 이 칸만의 여백(좌·우·위·아래) — 없으면 표 여백을 따른다
+                m = own or in_margin
                 tcs.append(
-                    f'<hp:tc name="" header="{1 if cell.get("header") else 0}" hasMargin="0" protect="0" '
+                    f'<hp:tc name="" header="{1 if cell.get("header") else 0}" hasMargin="{1 if own else 0}" protect="0" '
                     f'editable="0" dirty="0" borderFillIDRef="{cell["bf"]}">'
                     f'<hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="{cell.get("va", "CENTER")}" '
                     f'linkListIDRef="0" linkListNextIDRef="0" textWidth="0" textHeight="0" hasTextRef="0" hasNumRef="0">'
                     f'{body}</hp:subList><hp:cellAddr colAddr="{ci}" rowAddr="{ri}"/>'
                     f'<hp:cellSpan colSpan="{cs}" rowSpan="{rs}"/><hp:cellSz width="{w}" height="{h}"/>'
-                    f'<hp:cellMargin left="{in_margin[0]}" right="{in_margin[1]}" top="{in_margin[2]}" bottom="{in_margin[3]}"/></hp:tc>')
+                    f'<hp:cellMargin left="{m[0]}" right="{m[1]}" top="{m[2]}" bottom="{m[3]}"/></hp:tc>')
             trs.append("<hp:tr>" + "".join(tcs) + "</hp:tr>")
         tw, th = sum(widths), sum(heights)
         return trs, tw, th, rows, cols, tid
@@ -697,7 +699,9 @@ class Builder:
         pr = self.r.para(align="RIGHT", line=100)
         cid = self.r.char(F_BODY, 10)
         outer = [[dict(paras=[self.para_xml(pl, f'<hp:run charPrIDRef="{cid}">{logo}<hp:t/></hp:run>')], bf=none, va="CENTER"),
-                  dict(paras=[self.para_xml(pr, f'<hp:run charPrIDRef="{cid}">{info}<hp:t/></hp:run>')], bf=none, va="CENTER")]]
+                  # 오른쪽 칸 여백 1mm(좌우상하) — 0이면 안쪽 정보 표가 칸 가장자리에 붙어 선이 겹쳐 보인다(사용자 지적)
+                  dict(paras=[self.para_xml(pr, f'<hp:run charPrIDRef="{cid}">{info}<hp:t/></hp:run>')], bf=none, va="CENTER",
+                       margin=(MM1, MM1, MM1, MM1))]]
         half = self.width // 2
         self.table(outer, [half, self.width - half], [5100], prev=0, in_margin=(0, 0, 0, 0))
         self.preview.append(" ".join(f))
@@ -1075,6 +1079,9 @@ def section_xml(body_paras, reg, page=None):
           'xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0"')
     return ('<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>'
             f'<hs:sec {ns}>' + first + "".join(body_paras[1:]) + "</hs:sec>")
+
+
+MM1 = 283  # 1mm(HWPUNIT)
 
 
 def build(src_text, out_path, preset="report", theme="navy", color=None):

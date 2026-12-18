@@ -131,6 +131,17 @@ def test_bogojeon_follows_color_set():
     assert (g["head_key"], g["title_bar"], g["summary"]) == ("#CDF2E4", ("#C8E1A9", "#6A9E48"), "#FFF4D6")
 
 
+def test_bogojeon_head_right_cell_margin():
+    """보고전 머리 오른쪽 칸(정보 표를 품은 칸)은 좌우상하 여백 1mm — 0이면 안쪽 표가 칸에 붙는다(사용자 지적)."""
+    src = (ROOT / "assets" / "example_bogojeon.txt").read_text(encoding="utf-8")
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / "b.hwpx"
+        build(src, out, "bosung", "plain")
+        sec = zipfile.ZipFile(out).read("Contents/section0.xml").decode()
+    assert sec.count('hasMargin="1"') == 1   # 그 칸 하나만 제 여백을 가진다(안쪽 정보 표가 칸 안에 들어 있어 순서로는 못 짚는다)
+    assert '<hp:cellMargin left="283" right="283" top="283" bottom="283"/>' in sec
+
+
 def test_round_trip_examples():
     """만든 hwpx 를 원고로 되돌리면 처음 원고와 같아야 한다(작은따옴표 ’→' 바꿈만 허용)."""
     from hwpx_to_markup import convert
