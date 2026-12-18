@@ -427,9 +427,13 @@ class Builder:
                + "".join(trs) + "</hp:tbl>")
 
     def table(self, grid, widths, heights=None, outer_bf=None, in_margin=(510, 510, 280, 280), page_break=False,
-              align="CENTER", prev=300, out_tb=0, keep_next=False):
+              align="CENTER", prev=300, out_tb=0, keep_next=False, after=None):
+        """after: 표 아래 간격. 표·상자·흐름도 다음 덩어리가 표 테두리에 붙어 보이지 않게 기본 6pt(0.4×본문)를 둔다.
+        제목 띠·표지·보고전 머리처럼 다음 줄과 붙어야 하는 표는 after=0."""
         tbl = self._table_xml(grid, widths, heights, outer_bf, in_margin, out_tb)
-        pid = self.r.para(align=align, prev=prev, line=100, keep_next=keep_next)
+        if after is None:
+            after = 0.4 * self.p["body"] * 100
+        pid = self.r.para(align=align, prev=prev, next=after, line=100, keep_next=keep_next)
         cid = self.r.char(F_BODY, 10)
         self.emit(self.para_xml(pid, f'<hp:run charPrIDRef="{cid}">{tbl}<hp:t/></hp:run>', page_break=page_break))
 
@@ -472,8 +476,7 @@ class Builder:
         size = s["note"] if note else s["body"]
         start, textpos = self.level_geom(kind)
         prev = 0 if in_box and kind == "□" else self.LEVEL_PREV[kind] * s["body"] * 100
-        if note and self.out and "<hp:tbl" in self.out[-1]:
-            prev = 450          # 표·상자 바로 아래 각주·출처 줄은 4.5pt 띄운다 — 붙으면 표 테두리에 글자가 닿아 보인다
+        # 표·상자 바로 아래 각주·출처 줄: 띄움은 표의 아래 간격(after, 6pt)이 맡는다 — 여기서 더하면 표와 멀어진다
         pid = self.r.para(left=start, indent=-(textpos - start), prev=prev, line=s["line"] if not note else 140)
         segs = parse_inline(text)
         if not note:
@@ -503,7 +506,7 @@ class Builder:
         pid = self.r.para(align="LEFT", line=150, keep_next=True)
         xml = self.run(num, F_BODY, s["h1"] + 2, True) + self.run(". " + title, F_HEAD, s["h1"])
         self.table([[dict(paras=[self.para_xml(pid, xml)], bf=bf)]], [self.width], [3000],
-                   prev=s["body"] * 100, in_margin=(600, 600, 300, 300), keep_next=True)
+                   prev=s["body"] * 100, in_margin=(600, 600, 300, 300), keep_next=True, after=0)
         self.preview.append(f"{num}. {title}")
         self.spacer(4, keep_next=True)
         self.just_heading = True
@@ -529,7 +532,7 @@ class Builder:
         pid = self.r.para(align="JUSTIFY", line=140, keep_next=True)
         segs = parse_inline(title)
         self.table([[dict(paras=[self.para_xml(pid, self.runs(segs, F_BOX, s["body"]))], bf=bf)]],
-                   [self.width], [2200], prev=0.8 * s["body"] * 100, in_margin=(400, 400, 200, 200), keep_next=True)
+                   [self.width], [2200], prev=1.0 * s["body"] * 100, in_margin=(400, 400, 200, 200), keep_next=True, after=0)
         self.preview.append(title)
         self.just_heading = True
 
@@ -546,7 +549,7 @@ class Builder:
                  dict(paras=[], bf=bf_gap),
                  dict(paras=[self.para_xml(pl, self.run(title, F_HEAD, s["h1"] - 1))], bf=bf_tit)]]
         self.table(grid, [lab_w, 800, self.width - lab_w - 800], [2800], page_break=page_break, prev=0,
-                   in_margin=(300, 300, 200, 200), keep_next=True)
+                   in_margin=(300, 300, 200, 200), keep_next=True, after=0)
         self.preview.append(f"{label} {title}")
         self.spacer(8, keep_next=True)
         self.just_heading = True
@@ -609,7 +612,7 @@ class Builder:
             mid.append(self.para_xml(pc, self.run(sub, F_HEAD, max(14, size - 9))))
         self.table([[dict(paras=[thin], bf=bf_top)], [dict(paras=mid, bf=bf_mid)], [dict(paras=[thin], bf=bf_bot)]],
                    [self.width], [180, 1300 * len(mid) + 900, 560], prev=0, in_margin=(0, 0, 150, 150),
-                   page_break=page_break)
+                   page_break=page_break, after=0)
         self.preview.append(title)
         self.spacer(8)
         self.title = self.title or title
@@ -634,7 +637,7 @@ class Builder:
         if sub:
             mid.append(self.para_xml(pc, self.run(sub, F_HEAD, 18)))
         self.table([[dict(paras=[], bf=bf_top)], [dict(paras=mid, bf=bf_mid)], [dict(paras=[], bf=bf_bot)]],
-                   [self.width], [400, 4400 + 1300 * (len(mid) - 1), 900], prev=0, in_margin=(0, 0, 0, 0))
+                   [self.width], [400, 4400 + 1300 * (len(mid) - 1), 900], prev=0, in_margin=(0, 0, 0, 0), after=0)
         self.preview.append(title)
         blank(3)
         if date:
@@ -709,7 +712,7 @@ class Builder:
                        margin=(MM1, MM1, MM1, MM1))]]
         half = self.width // 2
         # 표 전체의 '모든 셀의 안 여백'도 1mm — 한글이 칸 여백 대신 표 여백을 보여 주거나 따르더라도 오른쪽 칸은 1mm가 된다
-        self.table(outer, [half, self.width - half], [5100], prev=0, in_margin=(MM1, MM1, MM1, MM1))
+        self.table(outer, [half, self.width - half], [5100], prev=0, in_margin=(MM1, MM1, MM1, MM1), after=0)
         self.preview.append(" ".join(f))
 
     def report_title(self, title):
@@ -719,7 +722,7 @@ class Builder:
         self.emit(self.para_xml(pid, f'<hp:run charPrIDRef="{cid}"><hp:t>{escape(title)}</hp:t></hp:run>'), title)
         bf = self.r.border(grad=self.pal["title_bar"], angle=90)
         thin = self.para_xml(self.r.para(line=50), "", empty_size=1)     # 1pt 빈 문단 — 칸이 글자 높이로 커지지 않게
-        self.table([[dict(paras=[thin], bf=bf)]], [self.width], [400], prev=100, in_margin=(0, 0, 0, 0))
+        self.table([[dict(paras=[thin], bf=bf)]], [self.width], [400], prev=100, in_margin=(0, 0, 0, 0), after=0)
         self.title = self.title or title
 
     def summary(self, lines):
@@ -757,6 +760,42 @@ class Builder:
         self.table([row], widths, [2600], prev=0.5 * s["body"] * 100, in_margin=(150, 150, 250, 250))
         self.preview.append(" → ".join(steps))
 
+    def _col_widths(self, span, ncol, nrow, dlen):
+        """칸 너비: 짧은 칸은 한 줄에 들 만큼 먼저 주고, 남는 너비를 긴 칸에 준다.
+        예전엔 글자 수 비례라 긴 칸 옆의 짧은 칸('실무 작업반')이 두 줄로 꺾였다(사용자 지적). 병합 칸은 재지 않는다."""
+        unit = self.p["table"] * 50                     # dlen 1 = 한글 반 글자
+        pad = 800 + 400                                 # 칸 좌우 여백 + 굵은 머리글·글꼴 차이 여유
+        natural = []
+        for c in range(ncol):
+            longest = 0
+            for r in range(nrow):
+                cell = span[r][c]
+                if cell and cell["cs"] == 1:
+                    longest = max(longest, max((dlen(x) for x in cell["text"].split("<br>")), default=0))
+            natural.append(max(longest, 4) * unit * (1.08 if longest else 1) + pad)
+        total = self.width
+        widths = [0] * ncol
+        left = sorted(range(ncol), key=lambda c: natural[c])
+        remain = total
+        while left:
+            share = remain / len(left)
+            c = left[0]
+            if natural[c] <= share:
+                widths[c] = natural[c]
+                remain -= natural[c]
+                left.pop(0)
+            else:                                       # 나머지는 모두 길다 — 고르게 나눠 그 칸 안에서 줄을 바꾼다
+                for c in left:
+                    widths[c] = share
+                remain = 0
+                left = []
+        if remain > 0:                                  # 다 들어가면 남는 너비를 비례로 나눠 표를 본문 폭에 맞춘다
+            tot = sum(widths)
+            widths = [w + remain * w / tot for w in widths]
+        widths = [int(w) for w in widths]
+        widths[-1] += total - sum(widths)
+        return widths
+
     def data_table(self, rows, caption=None, unit=None):
         s = self.p
         t = self.t
@@ -774,13 +813,6 @@ class Builder:
         def dlen(x):
             x = re.sub(r"\*\*|\{\{|\}\}|__|<br>", "", x)
             return sum(2 if ord(ch) > 127 else 1 for ch in x)
-        need = []
-        for c in range(ncol):
-            longest = max(max((dlen(p) for p in cells[r][c].split("<br>")), default=0) for r in range(nrow))
-            need.append(min(max(longest, 6), 46))
-        tot = sum(need)
-        widths = [int(self.width * n / tot) for n in need]
-        widths[-1] += self.width - sum(widths)
         # 병합: '<' 왼쪽과 합침, '^' 위와 합침
         span = [[None] * ncol for _ in range(nrow)]
         owner = {}
@@ -798,6 +830,14 @@ class Builder:
                 else:
                     span[r][c] = {"cs": 1, "rs": 1, "text": v}
                     owner[(r, c)] = (r, c)
+        widths = self._col_widths(span, ncol, nrow, dlen)
+
+        def long_piece(x):
+            return dlen(x) > 24 or x.startswith(("-", "·", "○", "※", "*"))
+        # 한 열 안에서 정렬을 섞지 않는다 — 긴 글이 하나라도 있는 열은 본문 칸을 모두 양쪽 정렬(짧은 칸만 가운데로 튀지 않게)
+        text_col = [any(span[r][c] and span[r][c]["cs"] == 1 and
+                        any(long_piece(x.strip()) for x in span[r][c]["text"].split("<br>"))
+                        for r in range(1, nrow)) for c in range(ncol)]
         line = ("SOLID", 0.12, t["line"])
         thick = ("SOLID", 0.4, "#000000") if (t["open_sides"] or t.get("outer")) else ("SOLID", 0.12, t["line"])
         tfont = t.get("font", F_GOTHIC)
@@ -826,7 +866,7 @@ class Builder:
                 paras = []
                 for piece in cell["text"].split("<br>"):
                     piece = piece.strip()
-                    long_txt = dlen(piece) > 24 or piece.startswith(("-", "·", "○", "※", "*"))
+                    long_txt = long_piece(piece) or (cell["cs"] == 1 and text_col[c])
                     align = "CENTER" if header or not long_txt else "JUSTIFY"
                     color = t["head_color"] if header else C_BLACK
                     hang = 0

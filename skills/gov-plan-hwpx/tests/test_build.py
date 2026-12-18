@@ -83,8 +83,28 @@ def test_note_under_table_has_gap():
         for m in re.finditer(r'<hp:p [^>]*paraPrIDRef="(\d+)"[^>]*>(.*?)</hp:p>', flat, flags=re.S):
             if text in "".join(re.findall(r"<hp:t>(.*?)</hp:t>", m.group(2))):
                 return prev[m.group(1)]
-    assert gap("출처: 예산서") >= 300
+    nxt = {m.group(1): int(m.group(2)) for m in
+           re.finditer(r'<hh:paraPr id="(\d+)".*?<hc:next value="(-?\d+)"', head)}
+    host = re.search(r'<hp:p [^>]*paraPrIDRef="(\d+)"[^>]*>(?:(?!<hp:p ).)*?<hp:tbl ', sec, re.S).group(1)
+    assert gap("출처: 예산서") + nxt[host] >= 300     # 띄움은 표 아래 간격이 맡는다
     assert gap("풀이") == 0
+
+
+def test_blocks_breathe_after_tables():
+    """표·흐름도 다음 덩어리(소제목 띠·표 제목·항목)는 6pt 이상 띄우고, 제목 띠는 다음 줄에 붙인다(사용자 지적: 상하 간격이 촘촘)."""
+    src = "Ⅰ. 실행\n## ❶ 역할\n< 표 제목 >\n| 가 | 나 |\n| 1 | 2 |\n< 둘째 표 >\n| 가 | 나 |\n| 1 | 2 |\n## ❷ 단계\n@흐름 가 → 나\n○ 항목\n"
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / "t.hwpx"
+        build(src, out)
+        z = zipfile.ZipFile(out)
+        head, sec = z.read("Contents/header.xml").decode(), z.read("Contents/section0.xml").decode()
+    nxt = {m.group(1): int(m.group(2)) for m in
+           re.finditer(r'<hh:paraPr id="(\d+)".*?<hc:next value="(-?\d+)"', head)}
+    hosts = re.findall(r'<hp:p [^>]*paraPrIDRef="(\d+)"[^>]*>(?:(?!<hp:p ).)*?<hp:tbl ', sec, re.S)
+    # 로마자 띠·소제목 띠는 0, 자료 표 2개·흐름도는 6pt 이상 — 순서: Ⅰ, ❶, 표, 표, ❷, 흐름
+    gaps = [nxt[h] for h in hosts]
+    assert gaps[0] == 0 and gaps[1] == 0 and gaps[4] == 0
+    assert min(gaps[2], gaps[3], gaps[5]) >= 600
 
 
 NEUTRAL = {"#000000", "#FFFFFF", "#7F7F7F", "#A6A6A6", "#C0C0C0", "#F2F2F2", "#999999"}
