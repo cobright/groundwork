@@ -141,6 +141,13 @@ def test_line_limit_is_25_for_report():
     assert Linter("report").line_limit == 25
 
 
+def test_long_parenthesis_hint():
+    out, _ = lint("○ 조성 후 10~20년 지난 시설(비봉 공룡공원, 산촌생태마을, 일반농산어촌개발 시설)의 처리 근거 부족\n"
+                  "○ 운영비 136억 원('26 추경 후) 가운데 일부만 추적", "report")
+    hits = [n for n, _, m in out if "긴 괄호 보충" in m]
+    assert hits == [1], kinds(out)        # 나열은 짚고, 짧은 시점 괄호는 두고
+
+
 def test_clean_examples_pass():
     for name, preset in (("example.txt", "report"), ("example_bogojeon.txt", "bosung")):
         out, _ = lint((ROOT / "assets" / name).read_text(encoding="utf-8"), preset)

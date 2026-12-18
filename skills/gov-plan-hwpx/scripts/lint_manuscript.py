@@ -218,6 +218,16 @@ class Linter:
         bw = sum(width(b) for b in bolds)
         if bolds and width(body) > 10 and bw / max(width(body), 1) > 0.6:
             self.say(n, "경고", f"문장 대부분이 굵게 — 굵게는 낱말 단위로: {short}")
+        # 괄호 보충이 길거나 나열이면 각주 후보 — 짧은 시점·단위·약어 풀이는 괄호에 둔다
+        if not note:
+            inner = re.findall(r"\(([^()]*)\)", re.sub(r"^\s*\([^()]{1,20}\)", "", body))
+            for x in inner:
+                listy = len(re.findall(r"[,，]", x)) >= 2
+                if listy or width(x) > 16:
+                    self.say(n, "참고", f"긴 괄호 보충 「({x[:18]}{'…' if len(x) > 18 else ''})」 — "
+                                        + ("예시 나열은" if listy else "근거·조건 설명은")
+                                        + " 낱말[*] + 아래 '* 풀이' 로 내리면 본문이 짧아진다")
+                    break
         if "{{" in text and not in_box:
             self.say(n, "경고", "상자 밖 파랑 강조 — 파랑은 상자·띠 안 핵심어에만. 본문은 굵게로")
         # 문체
