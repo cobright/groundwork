@@ -109,6 +109,7 @@ def convert(path):
     d = Doc(path)
     out = []
     cover = {}
+    last_cover_title = None
     for p in d.paras:
         tbls = d.tables(p)
         if not tbls:
@@ -153,10 +154,20 @@ def convert(path):
         flat = [t for ts in texts for t in ts if t]
         first_runs = [d.runs(q) for c in cells for q in c["paras"]]
         first_runs = [r for r in first_runs if r]
+        # 본문 첫머리 문서 제목(장평 95) — 표지 제목과 같으면 생성기가 저절로 넣은 것이라 적지 않는다
+        if rows == 3 and cols == 1 and first_runs and first_runs[0][0][1].get("ratio", 100) < 100:
+            t = "".join(x for x, _ in first_runs[0]).strip()
+            sub = " ".join("".join(x for x, _ in r) for r in first_runs[1:]).strip()
+            if p.get("pageBreak") == "1":
+                out.append("@쪽나눔")
+            if t != last_cover_title:
+                out.append(f"@문서제목 {t}" + (f" | {sub}" if sub else ""))
+            continue
         # 표지
         if rows == 3 and cols == 1 and any(r[0][1].get("size", 0) >= 26 for r in first_runs):
             mid = [(t, r[0][1]["size"]) for r in first_runs for t in ["".join(x for x, _ in r)]]
             cover = {"title": " ".join(t for t, s in mid if s >= 26), "sub": " ".join(t for t, s in mid if s < 26)}
+            last_cover_title = cover["title"]
             continue
         # 보고전 머리(로고 그림 + 안에 든 정보 표 — 로고가 없어도 안쪽 표로 알아본다)
         inner = [t for t in tbl.iter(HP + "tbl") if t is not tbl]

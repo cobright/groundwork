@@ -54,6 +54,21 @@ def test_note_line_sticks_to_its_item():
     assert not flags["○ 다음 항목"], paras           # 풀이가 없는 항목은 묶지 않는다
 
 
+def test_cover_brings_title_to_first_body_page():
+    """표지가 있으면 본문 첫 쪽 맨 위에 문서 제목(장평 95)이 저절로 들어간다. @문서제목 을 쓰면 그것만."""
+    def sec(src):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "t.hwpx"
+            build(src, out)
+            return zipfile.ZipFile(out).read("Contents/section0.xml").decode()
+    auto = sec("@표지 공공시설 정책지원 플랫폼 구축 계획(안) | - 부제 - | 2026. 12. | 보성군\n@쪽나눔\nⅠ. 문제 정의\n○ 내용\n")
+    body = auto[auto.index('pageBreak="1"'):]
+    assert "<hp:t>공공시설 정책지원 플랫폼 구축 계획(안)</hp:t>" in body          # 새 쪽 맨 앞에 한 줄 제목
+    assert body.index("공공시설 정책지원") < body.index("문제 정의")
+    manual = sec("@표지 가 | | | \n@쪽나눔\n@문서제목 다른 제목\nⅠ. 개요\n○ 내용\n")
+    assert "<hp:t>다른 제목</hp:t>" in manual and manual.count("<hp:t>가</hp:t>") == 1
+
+
 def test_round_trip_examples():
     """만든 hwpx 를 원고로 되돌리면 처음 원고와 같아야 한다(작은따옴표 ’→' 바꿈만 허용)."""
     from hwpx_to_markup import convert

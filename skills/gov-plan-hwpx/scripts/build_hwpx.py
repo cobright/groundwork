@@ -562,6 +562,28 @@ class Builder:
                        [self.width], [1900, 2500], prev=0.6 * s["body"] * 100, in_margin=(600, 600, 250, 350))
         self.spacer(4)
 
+    def doc_title(self, title, sub="", page_break=False):
+        """본문 첫머리 문서 제목 — 가는 파란 띠 / HY헤드라인M 제목(장평 95·자간 -3) / 부제 / 굵은 그라데이션 띠.
+        표지가 있어도 본문 첫 쪽에 제목을 다시 둔다(넘겨 보지 않고도 무슨 문서인지 보이게)."""
+        def em(t):
+            return sum(0.5 if c == " " else (0.55 if ord(c) < 128 else 1.0) for c in t)
+        size = max(18, min(26, int(470 / (em(title) * 0.95))))       # 한 줄에 들어가게
+        bf_top = self.r.border(fill="#2E75B6")
+        bf_mid = self.r.border()
+        bf_bot = self.r.border(grad=("#0080C0", "#3CBFFF"), angle=0)
+        thin = self.para_xml(self.r.para(line=50), "", empty_size=1)
+        pc = self.r.para(align="CENTER", line=125)
+        tc = self.r.char(F_HEAD, size, spacing=-3, ratio=95)
+        mid = [self.para_xml(pc, f'<hp:run charPrIDRef="{tc}"><hp:t>{escape(title)}</hp:t></hp:run>')]
+        if sub:
+            mid.append(self.para_xml(pc, self.run(sub, F_HEAD, max(14, size - 9))))
+        self.table([[dict(paras=[thin], bf=bf_top)], [dict(paras=mid, bf=bf_mid)], [dict(paras=[thin], bf=bf_bot)]],
+                   [self.width], [180, 1300 * len(mid) + 900, 560], prev=0, in_margin=(0, 0, 150, 150),
+                   page_break=page_break)
+        self.preview.append(title)
+        self.spacer(8)
+        self.title = self.title or title
+
     def cover(self, title, sub, date, org):
         """표지 — 파란 띠 사이 제목, 날짜, 기관명(글자 사이 띄움)"""
         def blank(n, size=16):
@@ -824,6 +846,14 @@ class Builder:
                     p = [x.strip() for x in arg.split("|")] + ["", "", "", ""]
                     self.title = self.title or p[0]
                     self.cover(p[0], p[1], p[2], p[3])
+                    # 본문 첫 쪽 맨 위에 문서 제목을 저절로 — 원고에 @문서제목 이 따로 있으면 그것을 쓴다
+                    if not any(l.strip().startswith("@문서제목") for l in lines):
+                        self.auto_title = (p[0], p[1])
+                    continue
+                if cmd == "문서제목":
+                    t, _, sub = arg.partition("|")
+                    self.doc_title(t.strip(), sub.strip(), page_break=pb)
+                    self.pending_break = False
                     continue
                 if cmd == "제목":
                     self.title = self.title or arg
@@ -859,10 +889,15 @@ class Builder:
                 self.pending_break = False
                 continue
             if pb:
-                # 다음 요소 앞에 쪽 나눔: 빈 문단으로 처리(한글에서 Delete로 지울 수 있음)
-                pid = self.r.para(line=100)
-                self.emit(self.para_xml(pid, "", page_break=True, empty_size=4))
                 self.pending_break = False
+                if getattr(self, "auto_title", None):
+                    # 표지 다음 쪽: 문서 제목 블록이 새 쪽을 연다
+                    self.doc_title(*self.auto_title, page_break=True)
+                    self.auto_title = None
+                else:
+                    # 다음 요소 앞에 쪽 나눔: 빈 문단으로 처리(한글에서 Delete로 지울 수 있음)
+                    pid = self.r.para(line=100)
+                    self.emit(self.para_xml(pid, "", page_break=True, empty_size=4))
             if line == "[요약]":
                 inner = []
                 while i < len(lines) and lines[i].strip() != "[/요약]":

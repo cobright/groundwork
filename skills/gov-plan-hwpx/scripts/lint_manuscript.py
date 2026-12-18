@@ -236,6 +236,7 @@ class Linter:
         markers_used = set()
         txt_all = "\n".join(lines)
         bosung_summary = bosung_conc = 0
+        auto_title = False
         run_kind, run_lines = None, []     # 같은 기호가 잇달아 나오는 줄 묶음
         bar_nums = item_nums = 0           # 띠 번호 ❶ / 항목 번호 ❶·➊
         last_heading = 0                   # 바로 앞 줄이 대제목·소제목이었나
@@ -294,11 +295,18 @@ class Linter:
                 cmd, _, arg = line[1:].partition(" ")
                 if cmd in ("쪽나눔",):
                     self.page_break(n + 1)
+                    if auto_title:
+                        self.add(72)              # 표지 다음 쪽 맨 위 문서 제목 블록
+                        auto_title = False
                 elif cmd in ("붙임", "참고"):
                     self.page_break(n)
                     self.add(40)
                 elif cmd == "표지":
                     self.add(self.page_h)
+                    auto_title = "@문서제목" not in txt_all
+                elif cmd == "문서제목":
+                    self.heading_width(n, arg.partition("|")[0].strip(), 18, 0.95)
+                    self.add(72)
                 elif cmd == "보성머리":
                     self.add(56)
                 elif cmd == "보고전제목":
