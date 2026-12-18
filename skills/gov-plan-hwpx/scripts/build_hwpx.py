@@ -286,6 +286,7 @@ class Builder:
         self.preview = []
         self.z = 0
         self.width = TABLE_W
+        self.just_heading = False   # 바로 앞이 제목·띠였나 — 머리 문장을 제목에 묶는 데 쓴다
         self.images = []          # (아이디, 파일 이름, 바이트, 가로px, 세로px)
 
     # ── 기초 부품 ──
@@ -317,9 +318,10 @@ class Builder:
         if text and len(self.preview) < 40:
             self.preview.append(text)
 
-    def spacer(self, size=6):
-        """작은 빈 줄(2~8pt) — 상자·표 앞뒤 간격을 맞출 때 쓰는 공무원 문서의 기법."""
-        pid = self.r.para(line=100)
+    def spacer(self, size=6, keep_next=False):
+        """작은 빈 줄(2~8pt) — 상자·표 앞뒤 간격을 맞출 때 쓰는 공무원 문서의 기법.
+        제목 바로 뒤의 빈 줄은 '다음 문단과 함께'를 이어 걸어야 제목이 쪽 끝에 홀로 남지 않는다."""
+        pid = self.r.para(line=100, keep_next=keep_next)
         self.emit(self.para_xml(pid, "", empty_size=size))
 
     # ── 표(1×1 상자 포함) ──
@@ -423,9 +425,9 @@ class Builder:
         sid = self.r.style(self.LEVEL_NAME[kind], pid, self.r.char(face, size))
         return self.para_xml(pid, xml, style_id=sid), marker + " " + text
 
-    def plain(self, text, align="JUSTIFY", face=F_BODY, size=None, bold=False, prev=0, line=None):
+    def plain(self, text, align="JUSTIFY", face=F_BODY, size=None, bold=False, prev=0, line=None, keep_next=False):
         size = size or self.p["body"]
-        pid = self.r.para(align=align, prev=prev, line=line or self.p["line"])
+        pid = self.r.para(align=align, prev=prev, line=line or self.p["line"], keep_next=keep_next)
         segs = parse_inline(text)
         return self.para_xml(pid, self.runs(segs, face, size, bold, small_size=None)), text
 
@@ -440,7 +442,8 @@ class Builder:
         self.table([[dict(paras=[self.para_xml(pid, xml)], bf=bf)]], [self.width], [3000],
                    prev=s["body"] * 100, in_margin=(600, 600, 300, 300), keep_next=True)
         self.preview.append(f"{num}. {title}")
-        self.spacer(4)
+        self.spacer(4, keep_next=True)
+        self.just_heading = True
 
     def heading(self, level, label, title, in_box=False):
         s = self.p
@@ -453,6 +456,7 @@ class Builder:
                            pid, self.r.char(face, size))
         segs = parse_inline(f"{label} {title}")
         self.emit(self.para_xml(pid, self.runs(segs, face, size), style_id=sid), f"{label} {title}")
+        self.just_heading = True
 
     def bar(self, title):
         """## 소제목 띠 — 파란 위아래선 + 연한 바탕(❶ 과제 소제목)"""
@@ -463,6 +467,7 @@ class Builder:
         self.table([[dict(paras=[self.para_xml(pid, self.runs(segs, F_BOX, s["body"]))], bf=bf)]],
                    [self.width], [2200], prev=0.8 * s["body"] * 100, in_margin=(400, 400, 200, 200), keep_next=True)
         self.preview.append(title)
+        self.just_heading = True
 
     def label_bar(self, label, title, page_break=False):
         """[붙임 1 | 제목], [핵심과제1 | 제목] — 남색 꼬리표 + 밑줄 제목"""
@@ -479,7 +484,8 @@ class Builder:
         self.table(grid, [lab_w, 800, self.width - lab_w - 800], [2800], page_break=page_break, prev=0,
                    in_margin=(300, 300, 200, 200), keep_next=True)
         self.preview.append(f"{label} {title}")
-        self.spacer(8)
+        self.spacer(8, keep_next=True)
+        self.just_heading = True
 
     def conclusion(self, lines):
         """☞ 결론 상자 — 옅은 녹색 바탕 실선"""
@@ -549,7 +555,7 @@ class Builder:
             self.emit(self.para_xml(pc, self.run(date, F_HEAD, 22)), date)
         blank(7)
         if org:
-            spaced = " ".join(org.replace(" ", ""))
+            spaced = "   ".join(" ".join(w) for w in org.split())   # 글자 사이 한 칸, 낱말 사이 세 칸
             self.emit(self.para_xml(pc, self.run(spaced, F_HEAD, 25)), org)
         self.pending_break = True
 
@@ -771,6 +777,8 @@ class Builder:
             if not line or line.startswith("%%"):
                 continue
             pb = self.pending_break
+            lead = self.just_heading        # 이 줄이 제목 바로 아래 머리 문장인가
+            self.just_heading = False
             # 지시어
             if line.startswith("@"):
                 cmd, _, arg = line[1:].partition(" ")
@@ -917,7 +925,7 @@ class Builder:
                 break
             if done:
                 continue
-            x, t = self.plain(line, prev=0.3 * self.p["body"] * 100)
+            x, t = self.plain(line, prev=0.3 * self.p["body"] * 100, keep_next=lead)
             self.emit(x, t)
 
 

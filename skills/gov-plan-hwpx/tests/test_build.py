@@ -1,0 +1,65 @@
+"""생성기 시험 — python3 tests/test_build.py
+대제목 → 빈 줄 → 머리 문장 → 소제목 띠가 '다음 문단과 함께'로 이어져야 제목이 쪽 끝에 홀로 남지 않는다."""
+import re
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+from build_hwpx import build  # noqa: E402
+
+SRC = "Ⅲ. 의사결정 틀\n시설별 관리 방향 결정\n## ❶ 공통 진단 지표\n○ 첫 항목\n○ 둘째 항목\n"
+
+
+def keep_flags(path):
+    z = zipfile.ZipFile(path)
+    head = z.read("Contents/header.xml").decode()
+    keep = {m.group(1): m.group(2) == "1" for m in
+            re.finditer(r'<hh:paraPr id="(\d+)".*?keepWithNext="(\d)"', head)}
+    sec = z.read("Contents/section0.xml").decode()
+    # 맨 바깥 문단만(표 안 문단 제외): 표를 걷어 낸 뒤 문단 순서대로
+    flat = re.sub(r"<hp:tbl .*?</hp:tbl>", "[표]", sec, flags=re.S)
+    out = []
+    for m in re.finditer(r'<hp:p [^>]*paraPrIDRef="(\d+)"[^>]*>(.*?)</hp:p>', flat, flags=re.S):
+        text = "".join(re.findall(r"<hp:t>(.*?)</hp:t>", m.group(2))) or ("[표]" if "[표]" in m.group(2) else "")
+        out.append((text, keep[m.group(1)]))
+    return out
+
+
+def test_heading_lead_chain():
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / "t.hwpx"
+        build(SRC, out)
+        paras = keep_flags(out)
+    # [대제목 띠] [빈 줄] [머리 문장] [소제목 띠] 는 모두 다음과 함께, 첫 항목은 묶지 않는다
+    lead = [i for i, (t, _) in enumerate(paras) if t.startswith("시설별")][0]
+    assert all(k for _, k in paras[:lead + 2]), paras[:lead + 3]
+    first_item = [i for i, (t, _) in enumerate(paras) if "첫 항목" in t][0]
+    assert not paras[first_item][1], "본문 항목까지 묶으면 한글에서 쪽 잇기가 막힌다"
+
+
+
+
+def test_round_trip_examples():
+    """만든 hwpx 를 원고로 되돌리면 처음 원고와 같아야 한다(작은따옴표 ’→' 바꿈만 허용)."""
+    from hwpx_to_markup import convert
+    cases = (("example.txt", "report", "navy"), ("example_bogojeon.txt", "bosung", "plain"))
+    for name, preset, table in cases:
+        src = (ROOT / "assets" / name).read_text(encoding="utf-8")
+        want = [l.replace("’", "'") for l in src.splitlines() if l.strip() and not l.startswith("%%")
+                and not re.fullmatch(r"\|(\s*:?-{2,}:?\s*\|)+", l.strip())]
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "t.hwpx"
+            build(src, out, preset, table)
+            got = [l for l in convert(out).splitlines() if l.strip()]
+        assert got == want, f"{name}: 되돌린 원고가 다름\n" + "\n".join(
+            f"- {a}\n+ {b}" for a, b in zip(want, got) if a != b)
+
+
+if __name__ == "__main__":
+    for k, f in list(globals().items()):
+        if k.startswith("test_"):
+            f()
+            print("통과", k)

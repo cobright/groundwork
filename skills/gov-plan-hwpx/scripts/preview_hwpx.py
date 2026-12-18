@@ -59,7 +59,9 @@ def load_header(z):
             return int(e.get("value")) / 100 if e is not None else 0
         ls = p.find(".//hh:lineSpacing", NS)
         al = p.find("hh:align", NS)
-        paras[p.get("id")] = dict(align=(al.get("horizontal") if al is not None else "JUSTIFY").lower(),
+        bs = p.find("hh:breakSetting", NS)
+        paras[p.get("id")] = dict(keep=bs is not None and bs.get("keepWithNext") == "1",
+                                  align=(al.get("horizontal") if al is not None else "JUSTIFY").lower(),
                                   left=g("left"), indent=g("intent"), prev=g("prev"), next=g("next"),
                                   ls=(ls.get("type"), int(ls.get("value"))) if ls is not None else ("PERCENT", 160))
     borders = {}
@@ -148,6 +150,8 @@ class Render:
               + ("text-align-last:justify;" if pp.get("align") == "distribute" else "") +
               f"padding-left:{pp.get('left', 0) + hang}pt;text-indent:{first}pt;margin:{pp.get('prev', 0)}pt 0 "
               f"{pp.get('next', 0)}pt 0;line-height:{lh};min-height:{max(sizes) * (lv / 100 if lt == 'PERCENT' else 1)}pt;")
+        if pp.get("keep"):
+            st += "break-after:avoid;page-break-after:avoid;"   # 한글의 '다음 문단과 함께'
         brk = '<div class="pb"></div>' if p.get("pageBreak") == "1" else ""
         return f'{brk}<div style="{st}">{body or "&nbsp;"}</div>'
 

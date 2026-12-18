@@ -72,6 +72,29 @@ def test_noun_ending_is_not_narrative():
     assert not any("서술형" in m for _, _, m in out), kinds(out)
 
 
+SEC3 = """Ⅲ. 의사결정 틀
+모든 시설을 같은 지표로 진단하고, 결과에 따라 관리 방향을 정한다.
+## ❶ 공통 진단 지표
+➊ **(연간 총비용)** 인건비+운영비 → 판단 기준
+➋ **(이용자 1인당 비용)** 총비용 ÷ 이용자 수 → 비교
+➌ **(면적당 운영비)** 운영비 ÷ 연면적 → 효율 점검
+➍ **(가동률)** 이용 시간 ÷ 운영 가능 시간 → 공유 대상
+➎ **(노후도)** 준공 연도 → 재정계획 반영
+## ❷ 신규 시설 사전 점검
+- (운영 주체) 누가 운영하고, 운영비를 어느 재원으로 충당하는가
+- (대체 가능성) 인근 시설의 빈 공간으로 대체 가능한지
+| 구분 | 낮음 |
+| 높음 | 전환·통합·정리 검토<br>의무 운영기간·국비 반환 조건 확인 후 기능 전환 |
+"""
+
+
+def test_section3_gaps_are_caught():
+    # 실사용 문서(공공시설 정책지원 플랫폼 Ⅲ장)에서 점검기가 놓쳤던 네 가지
+    text = kinds(lint(SEC3, "report")[0])
+    for needle in ("표로 바꾸면", "띠 번호(## ❶)와 항목 번호", "묻는 말투", "머리 문장이 서술형", "표 칸에 제목+문장"):
+        assert needle in text, f"규칙이 걸리지 않음: {needle}\n{text}"
+
+
 def test_clean_examples_pass():
     for name, preset in (("example.txt", "report"), ("example_bogojeon.txt", "bosung")):
         out, _ = lint((ROOT / "assets" / name).read_text(encoding="utf-8"), preset)

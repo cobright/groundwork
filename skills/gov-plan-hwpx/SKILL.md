@@ -22,7 +22,8 @@ description: 한글(hwpx) 공문서·계획서·보고서·공고문·공모 예
 
 1. **문서 종류와 독자를 정한다.** 내부 결재(보고전 1쪽 + 기획서 + 붙임 3단), 공모 예비계획서, 공고문, 중장기 계획 중 무엇인지.
    공모 지침·양식이 있으면 그 목차와 분량·글꼴 지정이 최우선이다.
-2. **양식 hwpx를 받았으면 새로 만들지 말고 분석 후 채운다.**
+2. **이 스킬로 만든 hwpx를 고쳐 달라고 받았으면** 원고로 되돌려(`hwpx_to_markup.py`) 고친 뒤 다시 만든다.
+   **다른 양식 hwpx를 받았으면 새로 만들지 말고 분석 후 채운다.**
    `python3 scripts/inspect_hwpx.py 양식.hwpx outline | markers | borders | page`
    → 05 문서의 "양식을 받았을 때" 절차를 따른다.
 3. **골격을 고르고 원고를 쓴다.** 02의 골격 + 03의 문체 규칙. 결재권자가 결정할 내용만 본문에, 세부는 붙임으로.
@@ -73,6 +74,8 @@ description: 한글(hwpx) 공문서·계획서·보고서·공고문·공모 예
 | `scripts/build_hwpx.py` | 마크업 → hwpx (표준 라이브러리만, 기반 서식 `assets/skeleton.hwpx`) |
 | `scripts/preview_hwpx.py` | hwpx → 어림 미리보기 HTML(한글 없이 조판 확인) |
 | `scripts/lint_manuscript.py` | 원고 점검(절제 규칙·줄 끝·표기·분량). 변환 때 자동 실행, 고치지는 않음 |
+| `scripts/hwpx_to_markup.py` | 이 스킬로 만든 hwpx → 마크업 원고로 되돌리기(원고를 잃었거나 받은 결과물을 고칠 때). 견본은 글자 하나 틀리지 않고 되돌아온다 |
+| `tests/test_build.py` | 생성기 시험(제목→머리 문장 묶음, 원고 왕복) — `python3 tests/test_build.py` |
 | `tests/test_lint.py` | 점검기 시험(일부러 너저분한 원고에서 규칙마다 걸리는지) — `python3 tests/test_lint.py` |
 | `scripts/inspect_hwpx.py` | hwpx 서식 분석(문단·글자 서식, 기호별 집계, 테두리, 용지) — 새 모범 문서를 받으면 이걸로 규칙을 보강 |
 

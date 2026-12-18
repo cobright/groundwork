@@ -158,6 +158,8 @@ class Linter:
         # 문체
         if not note and re.search(r"(습니다|니다|한다|이다|된다|있다|없다|했다|였다|겠다|해요|에요|예요|어요|아요|세요|네요)\.?\s*$", body):
             self.say(n, "경고", f"서술형 종결 — 개조식은 명사형(~추진·~필요·~예정)으로 끝낼 것: {short}")
+        if re.search(r"(는가|은가|인가|한가|던가|는지|은지|인지|한지|할지|을지|을까|할까)\s*\??\.?\s*$", body):
+            self.say(n, "경고", f"묻는 말투 종결 — 명사형(~확정·~추계·~검토)으로 바꿀 것: {short}")
         return nl
 
     def heading_width(self, n, text, size, ratio=1.0):
@@ -175,6 +177,18 @@ class Linter:
         markers_used = set()
         txt_all = "\n".join(lines)
         bosung_summary = bosung_conc = 0
+        run_kind, run_lines = None, []     # 같은 기호가 잇달아 나오는 줄 묶음
+        bar_nums = item_nums = 0           # 띠 번호 ❶ / 항목 번호 ❶·➊
+        last_heading = 0                   # 바로 앞 줄이 대제목·소제목이었나
+
+        def close_run():
+            nonlocal run_kind, run_lines
+            if run_kind and len(run_lines) >= 5:
+                labeled = sum(1 for _, t in run_lines if re.match(r"^\s*(\*\*)?\(", t))
+                if labeled >= len(run_lines) * 0.8:
+                    self.say(run_lines[0][0], "경고", f"'(이름) 내용' 꼴 항목 {len(run_lines)}개가 나란함 — "
+                                                      "'이름 | 내용' 표로 바꾸면 훨씬 깔끔함")
+            run_kind, run_lines = None, []
 
         def note_box(n):
             nonlocal boxes_in_sec
@@ -187,6 +201,13 @@ class Linter:
             line = raw.strip()
             if not line or line.startswith("%%"):
                 continue
+            was_heading, last_heading = last_heading, 0
+            if not any(rx.match(line) for rx, _ in LEVELS):
+                close_run()                  # 표·상자·제목 등 항목이 아닌 줄이 끼면 나란한 묶음이 끊긴다
+            if line.startswith("## ") and re.match(r"^##\s*[❶-❿➊-➓①-⑳]", line):
+                bar_nums += 1
+            if re.match(r"^[❶-❿➊-➓]", line):
+                item_nums += 1
             reds += len(re.findall(r"!!(.+?)!!", line))
             # 상자 열고 닫기
             m = re.match(r"^\[(참고|핵심)\s+(.+?)\]$", line)
@@ -247,6 +268,11 @@ class Linter:
                 cells = [c.strip() for c in line.strip("|").split("|")]
                 if all(re.fullmatch(r":?-{2,}:?", c) for c in cells if c):
                     continue
+                for c in cells:
+                    longest = max((width(plain(x)) for x in c.split("<br>")), default=0)
+                    if longest > 18 and "<br>" in c:
+                        self.say(n, "참고", f"표 칸에 제목+문장 — 칸에는 이름만 두고 설명은 표 아래 항목으로: {plain(c)[:20]}…")
+                        break
                 k = max(c.count("<br>") + 1 for c in cells)
                 self.add(k * s["table"] * 1.3 + 6)
                 continue
@@ -257,15 +283,20 @@ class Linter:
             if m:
                 boxes_in_sec, sec_line = 0, n
                 stack.clear()
+                last_heading = 1
                 self.heading_width(n, m.group(2), s["h1"])
                 self.add(s["h1"] * 1.5 + 6 + s["body"] + 4)
                 continue
             if line.startswith("## "):
+                close_run()
+                last_heading = 1
                 self.add(s["body"] * 1.4 + 4 + s["body"] * 0.8)
                 continue
             m = re.match(r"^(\d{1,2}\.|[가-하]\.|\(\d{1,2}\))\s+(.+)$", line)
             if m:
                 stack.clear()
+                close_run()
+                last_heading = 1
                 lvl = 2 if m.group(1)[0].isdigit() else (3 if not m.group(1).startswith("(") else 4)
                 size = {2: s["h2"], 3: s["h3"], 4: s["h4"]}[lvl]
                 self.heading_width(n, line, size)
@@ -284,6 +315,10 @@ class Linter:
                 else:
                     text, key = m.group(1), kind
                 self.item(n, kind, key, text, in_box)
+                if kind != run_kind:
+                    close_run()
+                    run_kind = kind
+                run_lines.append((n, text))
                 # 위계 추적(주석·참고·결과 줄은 위계에서 뺀다)
                 if kind in DEPTH:
                     d = DEPTH[kind]
@@ -295,8 +330,15 @@ class Linter:
                 done = True
                 break
             if not done:
+                close_run()
                 self.add(s["body"] * s["line"] / 100 + s["body"] * 0.3)
+                if was_heading and re.search(r"(한다|이다|된다|정한다|있다|없다|니다)\.?\s*$", plain(line)):
+                    self.say(n, "참고", "머리 문장이 서술형 — 개조식 문서면 명사형으로(~결정·~관리)")
+        close_run()
         self.page_break(len(lines) + 2)
+        if bar_nums and item_nums:
+            self.say(0, "경고", "띠 번호(## ❶)와 항목 번호(❶·➊)를 함께 씀 — 화면에서 거의 같아 위계가 헷갈림. "
+                                 "항목은 - 나 (1)(2) 로")
 
         # ── 위계 군더더기 ──
         for parent, kids in children.items():
