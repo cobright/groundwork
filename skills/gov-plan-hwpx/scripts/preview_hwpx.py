@@ -153,7 +153,12 @@ class Render:
         if pp.get("keep"):
             st += "break-after:avoid;page-break-after:avoid;"   # 한글의 '다음 문단과 함께'
         brk = '<div class="pb"></div>' if p.get("pageBreak") == "1" else ""
-        return f'{brk}<div style="{st}">{body or "&nbsp;"}</div>'
+        if not body:
+            # 빈 줄: 한글처럼 그 글자 크기 × 줄간격 높이로 — 공무원 문서는 2~9pt 빈 줄로 덩어리 사이를 띄운다
+            h = max(sizes) * (lv / 100 if lt == "PERCENT" else 1)
+            st += f"height:{h:.2f}pt;font-size:{max(sizes)}pt;line-height:{h:.2f}pt;overflow:hidden;"
+            return f'{brk}<div style="{st}">&nbsp;</div>'
+        return f'{brk}<div style="{st}">{body}</div>'
 
     def table(self, t):
         rows = t.findall("hp:tr", NS)

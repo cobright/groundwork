@@ -93,6 +93,7 @@ class Registry:
     def __init__(self, header_xml: str):
         self.h = header_xml
         self.font_ids = {}
+        self.char_size = {}       # 글자모양 번호 → 크기(pt) — 빈 줄 높이를 셀 때 쓴다
         self.base_font = self._count(r'<hh:fontface lang="HANGUL" fontCnt="(\d+)"')
         self.chars, self.paras, self.borders, self.styles = {}, {}, {}, {}
         self.char_xml, self.para_xml, self.border_xml, self.style_xml = [], [], [], []
@@ -116,6 +117,7 @@ class Registry:
             return self.chars[key]
         cid = self.next_char
         self.next_char += 1
+        self.char_size[str(cid)] = size
         fid = self.font(face)
         langs = ("hangul", "latin", "hanja", "japanese", "other", "symbol", "user")
         a = lambda v: " ".join(f'{l}="{v}"' for l in langs)
@@ -381,6 +383,59 @@ class Builder:
         제목 바로 뒤의 빈 줄은 '다음 문단과 함께'를 이어 걸어야 제목이 쪽 끝에 홀로 남지 않는다."""
         pid = self.r.para(line=100, keep_next=keep_next)
         self.emit(self.para_xml(pid, "", empty_size=size))
+
+    def normalize_spacing(self, paras):
+        """본문(맨 바깥) 문단의 간격을 공무원 문서 조판 방식으로 다시 맞춘다.
+
+        원문 실측(국가 기본계획 본문 문단·표 문단·빈 문단 전부): 문단 위·아래 간격은 0이고, 줄간격은 한 값
+        (그 문서의 표준 — 160% 등)이며, 덩어리 사이 간격은 2~9pt 크기의 '빈 줄'로 만든다.
+        한글에서 표 문단을 눌러 봐도 표준 줄간격이 보이고(사용자 지적: 표 문단 100%), 간격은 조판 부호로 보이는 빈 줄이라
+        담당자가 그 자리에서 늘리고 줄일 수 있다.
+        - 각 문단의 위 간격(prev)·아래 간격(next)을 떼어 그 높이만큼의 빈 줄로 바꾼다(이웃한 것은 하나로 합침).
+        - 원래 있던 빈 줄은 높이를 그대로 두고 표준 줄간격으로 바꾼다(글자 크기를 그만큼 조정).
+        - 쪽 나눔 바로 앞뒤의 빈 줄은 넣지 않는다. 표 칸 안 문단은 건드리지 않는다."""
+        std = self.p["line"]
+        rev = {str(v): k for k, v in self.r.paras.items()}
+        out, pending = [], 0.0
+
+        def spacer_xml(h, keep):
+            """높이 h(HWPUNIT)의 빈 줄. 본문 두 줄보다 크면(표지 등) 본문 크기 빈 줄 여러 개 + 나머지로 나눈다 —
+            100pt짜리 빈 줄 하나보다 한글에서 고치기 쉽다."""
+            size = h / 100 / (std / 100)
+            body = self.p["body"]
+            pid = self.r.para(line=std, keep_next=keep)
+            xs = []
+            if size > 2 * body:
+                n = int(size // body)
+                xs = [self.para_xml(pid, "", empty_size=body)] * n
+                size -= n * body
+                if size < 1:
+                    return "".join(xs)
+            return "".join(xs) + self.para_xml(pid, "", empty_size=max(1, round(size)))
+
+        for i, xml in enumerate(paras):
+            m = re.search(r'paraPrIDRef="(\d+)"', xml)
+            key = rev.get(m.group(1)) if m else None
+            if key is None:
+                out.append(xml)
+                continue
+            align, left, indent, prev, nxt, line, keep = key
+            page_break = 'pageBreak="1"' in xml[:300]
+            is_empty = "<hp:t" not in xml and "<hp:tbl" not in xml and "<hp:pic" not in xml and "<hp:ctrl" not in xml
+            if is_empty and not page_break:
+                # 원래 빈 줄: 높이 = 글자 크기 × 줄간격. 위아래 간격까지 더해 하나의 빈 줄로 합친다
+                cm = re.search(r'charPrIDRef="(\d+)"', xml)
+                size = self.r.char_size.get(cm.group(1), self.p["body"]) if cm else self.p["body"]
+                pending += prev + size * 100 * line / 100 + nxt
+                continue
+            gap = 0.0 if page_break else pending + prev
+            if gap > 0 and out:
+                out.append(spacer_xml(gap, True))
+            pending = 0.0
+            new = self.r.para(align, left, indent, 0, 0, std, keep)
+            out.append(xml.replace(f'paraPrIDRef="{m.group(1)}"', f'paraPrIDRef="{new}"', 1))
+            pending = nxt
+        return out
 
     # ── 표(1×1 상자 포함) ──
     def _rows(self, grid, widths, heights, in_margin):
@@ -1137,6 +1192,7 @@ def build(src_text, out_path, preset="report", theme="navy", color=None):
     # 색을 고르지 않으면: 보성 보고전은 녹색(보고전 녹색 띠에 맞춤), 그 밖은 파랑
     b = Builder(reg, preset, theme, color or ("녹색" if preset == "bosung" else "파랑"))
     b.render_lines(src_text.splitlines())
+    b.out = b.normalize_spacing(b.out)
     files["Contents/section0.xml"] = section_xml(b.out, reg, PRESETS[preset].get("page")).encode("utf-8")
     for iid, name, data in b.images:
         files[name] = data

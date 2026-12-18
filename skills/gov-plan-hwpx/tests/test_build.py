@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-from build_hwpx import build  # noqa: E402
+from build_hwpx import build, PRESETS  # noqa: E402
 
 SRC = "Ⅲ. 의사결정 틀\n시설별 관리 방향 결정\n## ❶ 공통 진단 지표\n○ 첫 항목\n○ 둘째 항목\n"
 
@@ -69,42 +69,87 @@ def test_cover_brings_title_to_first_body_page():
     assert "<hp:t>다른 제목</hp:t>" in manual and manual.count("<hp:t>가</hp:t>") == 1
 
 
+def top_paras(path):
+    """맨 바깥 본문 문단 목록 — 줄간격·위아래 간격·빈 줄 높이(pt)를 한글이 보는 그대로 읽는다."""
+    z = zipfile.ZipFile(path)
+    head, sec = z.read("Contents/header.xml").decode(), z.read("Contents/section0.xml").decode()
+    pp, cp = {}, {}
+    for m in re.finditer(r'<hh:paraPr id="(\d+)".*?</hh:paraPr>', head, re.S):
+        t = m.group(0)
+        ls = re.search(r'<hp:case.*?<hh:lineSpacing type="\w+" value="(\d+)"', t, re.S)
+        mg = re.search(r'<hp:case.*?<hc:prev value="(-?\d+)".*?<hc:next value="(-?\d+)"', t, re.S)
+        pp[m.group(1)] = (int(ls.group(1)), int(mg.group(1)), int(mg.group(2)))
+    for m in re.finditer(r'<hh:charPr id="(\d+)" height="(\d+)"', head):
+        cp[m.group(1)] = int(m.group(2)) / 100
+    depth, stack, rec = 0, [], []
+    for m in re.finditer(r'<hp:p [^>]*paraPrIDRef="(\d+)"[^>]*>|<hp:tbl |</hp:tbl>|</hp:p>|<hp:run charPrIDRef="(\d+)"', sec):
+        g = m.group(0)
+        if g.startswith("<hp:p "):
+            stack.append(dict(pid=m.group(1), tbl=False, depth=depth, start=m.end(), cid=None))
+        elif g.startswith("<hp:run"):
+            if stack and stack[-1]["depth"] == depth and stack[-1]["cid"] is None:
+                stack[-1]["cid"] = m.group(2)
+        elif g.startswith("<hp:tbl"):
+            if stack and stack[-1]["depth"] == depth:
+                stack[-1]["tbl"] = True
+            depth += 1
+        elif g == "</hp:tbl>":
+            depth -= 1
+        else:
+            p = stack.pop()
+            if p["depth"] == 0:
+                body = sec[p["start"]:m.start()]
+                text = "" if p["tbl"] else re.sub("<[^>]+>", "", body).strip()
+                line, prev, nxt = pp[p["pid"]]
+                size = cp.get(p["cid"], 0)
+                rec.append(dict(tbl=p["tbl"], text=text, line=line, prev=prev, next=nxt,
+                                empty=not p["tbl"] and not text and "<hp:ctrl" not in body,
+                                height=size * line / 100))
+    return rec
+
+
+def gap_before(rec, i):
+    """i번째 문단 바로 앞 빈 줄의 높이(pt). 빈 줄이 없으면 0."""
+    return rec[i - 1]["height"] if i > 0 and rec[i - 1]["empty"] else 0
+
+
+def test_object_paragraphs_use_standard_line_spacing():
+    """표·띠·상자를 품은 문단도, 빈 줄도 모두 표준 줄간격(서식의 본문 값) — 위·아래 간격은 0, 간격은 빈 줄로(사용자 지적: 표 문단 100%)."""
+    for preset, src in (("report", ROOT / "assets" / "example.txt"), ("bosung", ROOT / "assets" / "example_bogojeon.txt")):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "t.hwpx"
+            build(src.read_text(encoding="utf-8"), out, preset, "plain" if preset == "bosung" else "navy")
+            rec = top_paras(out)
+        std = PRESETS[preset]["line"]
+        bad = [(r["text"][:10] or ("표" if r["tbl"] else "빈 줄"), r["line"], r["prev"], r["next"]) for r in rec
+               if r["line"] != std or r["prev"] or r["next"]]
+        assert not bad, f"{preset}: 표준({std}%)이 아니거나 위아래 간격이 남은 문단 {bad[:5]}"
+
+
 def test_note_under_table_has_gap():
-    """표 바로 아래 '* 출처' 줄은 표에 붙지 않게 위 간격을 둔다(사용자 지적). 항목 아래 각주는 붙인다."""
+    """표 바로 아래 '* 출처' 줄은 빈 줄로 띄우고(사용자 지적), 항목 아래 각주 풀이는 붙인다."""
     with tempfile.TemporaryDirectory() as d:
         out = Path(d) / "t.hwpx"
         build("| 가 | 나 |\n| 1 | 2 |\n* 출처: 예산서\n○ 항목[*]\n* 풀이\n", out)
-        z = zipfile.ZipFile(out)
-        head, sec = z.read("Contents/header.xml").decode(), z.read("Contents/section0.xml").decode()
-    prev = {m.group(1): int(m.group(2)) for m in
-            re.finditer(r'<hh:paraPr id="(\d+)".*?<hc:prev value="(-?\d+)"', head)}
-    flat = re.sub(r"<hp:tbl .*?</hp:tbl>", "", sec, flags=re.S)
-    def gap(text):
-        for m in re.finditer(r'<hp:p [^>]*paraPrIDRef="(\d+)"[^>]*>(.*?)</hp:p>', flat, flags=re.S):
-            if text in "".join(re.findall(r"<hp:t>(.*?)</hp:t>", m.group(2))):
-                return prev[m.group(1)]
-    nxt = {m.group(1): int(m.group(2)) for m in
-           re.finditer(r'<hh:paraPr id="(\d+)".*?<hc:next value="(-?\d+)"', head)}
-    host = re.search(r'<hp:p [^>]*paraPrIDRef="(\d+)"[^>]*>(?:(?!<hp:p ).)*?<hp:tbl ', sec, re.S).group(1)
-    assert gap("출처: 예산서") + nxt[host] >= 300     # 띄움은 표 아래 간격이 맡는다
-    assert gap("풀이") == 0
+        rec = top_paras(out)
+    i = next(k for k, r in enumerate(rec) if "출처: 예산서" in r["text"])
+    j = next(k for k, r in enumerate(rec) if "풀이" in r["text"])
+    assert gap_before(rec, i) >= 4
+    assert gap_before(rec, j) == 0
 
 
 def test_blocks_breathe_after_tables():
-    """표·흐름도 다음 덩어리(소제목 띠·표 제목·항목)는 6pt 이상 띄우고, 제목 띠는 다음 줄에 붙인다(사용자 지적: 상하 간격이 촘촘)."""
+    """표·흐름도 다음 덩어리는 6pt 이상 빈 줄로 띄우고, 제목 띠 아래는 작게 띄운다(사용자 지적: 상하 간격이 촘촘)."""
     src = "Ⅰ. 실행\n## ❶ 역할\n< 표 제목 >\n| 가 | 나 |\n| 1 | 2 |\n< 둘째 표 >\n| 가 | 나 |\n| 1 | 2 |\n## ❷ 단계\n@흐름 가 → 나\n○ 항목\n"
     with tempfile.TemporaryDirectory() as d:
         out = Path(d) / "t.hwpx"
         build(src, out)
-        z = zipfile.ZipFile(out)
-        head, sec = z.read("Contents/header.xml").decode(), z.read("Contents/section0.xml").decode()
-    nxt = {m.group(1): int(m.group(2)) for m in
-           re.finditer(r'<hh:paraPr id="(\d+)".*?<hc:next value="(-?\d+)"', head)}
-    hosts = re.findall(r'<hp:p [^>]*paraPrIDRef="(\d+)"[^>]*>(?:(?!<hp:p ).)*?<hp:tbl ', sec, re.S)
-    # 로마자 띠·소제목 띠는 0, 자료 표 2개·흐름도는 6pt 이상 — 순서: Ⅰ, ❶, 표, 표, ❷, 흐름
-    gaps = [nxt[h] for h in hosts]
-    assert gaps[0] == 0 and gaps[1] == 0 and gaps[4] == 0
-    assert min(gaps[2], gaps[3], gaps[5]) >= 600
+        rec = top_paras(out)
+    after = [rec[k + 1]["height"] if k + 1 < len(rec) and rec[k + 1]["empty"] else 0
+             for k, r in enumerate(rec) if r["tbl"]]
+    # 표 문단 순서: Ⅰ 띠, ❶ 띠, 표, 표, ❷ 띠, 흐름도
+    assert after[1] <= 8 and after[4] <= 8, after          # 띠 아래는 작은 빈 줄 하나까지
+    assert min(after[2], after[3], after[5]) >= 6, after
 
 
 NEUTRAL = {"#000000", "#FFFFFF", "#7F7F7F", "#A6A6A6", "#C0C0C0", "#F2F2F2", "#999999"}
