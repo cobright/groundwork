@@ -1,0 +1,2 @@
+assets/skeleton.hwpx 는 python-hwpx(Apache License 2.0, Copyright 2025-2026 airmang)에 포함된 빈 한글 문서입니다.
+build_hwpx.py 는 이 파일의 header.xml 에 서식 정의를 덧붙여 새 문서를 만듭니다.

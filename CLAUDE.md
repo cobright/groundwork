@@ -155,6 +155,7 @@ frontend/src/
   Columns.jsx            세 칸 화면의 폭 조절(useColumns): 끌기 · 두 번 눌러 처음 폭 · 옆 칸 접기, 화면별 기억
 docs/                    결정의 경위·기능별 논점(5장 표를 보고 필요할 때 연다)
 tools/md2hwpx.py         마크다운 → 한글(.hwpx) 변환(표준 라이브러리만). 제출 문서 초안용
+skills/                  Claude 스킬(참조 구현, 앱 기능 아님): gov-plan-hwpx — 공무원 계획서·보고전 서식 규칙 + hwpx 생성기
 모의데이터/               시연용 가상 공모사업 한 건(공고·정정공고 hwpx, 회신 xlsx/xls, docx, 진술) + 안내.txt
   창업지원/              지자체가 아닌 예: 창업기업의 지원사업 공고 hwpx · 시장·설문 xlsx · 대표자 진술
 docs/images/             README 스크린샷(모의데이터로만 찍는다 — 실DB 화면을 찍지 않는다)
