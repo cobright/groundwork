@@ -69,6 +69,24 @@ def test_cover_brings_title_to_first_body_page():
     assert "<hp:t>다른 제목</hp:t>" in manual and manual.count("<hp:t>가</hp:t>") == 1
 
 
+def test_note_under_table_has_gap():
+    """표 바로 아래 '* 출처' 줄은 표에 붙지 않게 위 간격을 둔다(사용자 지적). 항목 아래 각주는 붙인다."""
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / "t.hwpx"
+        build("| 가 | 나 |\n| 1 | 2 |\n* 출처: 예산서\n○ 항목[*]\n* 풀이\n", out)
+        z = zipfile.ZipFile(out)
+        head, sec = z.read("Contents/header.xml").decode(), z.read("Contents/section0.xml").decode()
+    prev = {m.group(1): int(m.group(2)) for m in
+            re.finditer(r'<hh:paraPr id="(\d+)".*?<hc:prev value="(-?\d+)"', head)}
+    flat = re.sub(r"<hp:tbl .*?</hp:tbl>", "", sec, flags=re.S)
+    def gap(text):
+        for m in re.finditer(r'<hp:p [^>]*paraPrIDRef="(\d+)"[^>]*>(.*?)</hp:p>', flat, flags=re.S):
+            if text in "".join(re.findall(r"<hp:t>(.*?)</hp:t>", m.group(2))):
+                return prev[m.group(1)]
+    assert gap("출처: 예산서") >= 300
+    assert gap("풀이") == 0
+
+
 def test_round_trip_examples():
     """만든 hwpx 를 원고로 되돌리면 처음 원고와 같아야 한다(작은따옴표 ’→' 바꿈만 허용)."""
     from hwpx_to_markup import convert

@@ -446,6 +446,8 @@ class Builder:
         size = s["note"] if note else s["body"]
         start, textpos = self.level_geom(kind)
         prev = 0 if in_box and kind == "□" else self.LEVEL_PREV[kind] * s["body"] * 100
+        if note and self.out and "<hp:tbl" in self.out[-1]:
+            prev = 450          # 표·상자 바로 아래 각주·출처 줄은 4.5pt 띄운다 — 붙으면 표 테두리에 글자가 닿아 보인다
         pid = self.r.para(left=start, indent=-(textpos - start), prev=prev, line=s["line"] if not note else 140)
         segs = parse_inline(text)
         if not note:
