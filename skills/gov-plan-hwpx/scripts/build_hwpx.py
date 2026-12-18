@@ -698,12 +698,14 @@ class Builder:
         pl = self.r.para(align="LEFT", line=100)
         pr = self.r.para(align="RIGHT", line=100)
         cid = self.r.char(F_BODY, 10)
-        outer = [[dict(paras=[self.para_xml(pl, f'<hp:run charPrIDRef="{cid}">{logo}<hp:t/></hp:run>')], bf=none, va="CENTER"),
+        outer = [[dict(paras=[self.para_xml(pl, f'<hp:run charPrIDRef="{cid}">{logo}<hp:t/></hp:run>')], bf=none, va="CENTER",
+                       margin=(0, 0, 0, 0)),                     # 로고 칸은 제 여백 0으로 못박는다
                   # 오른쪽 칸 여백 1mm(좌우상하) — 0이면 안쪽 정보 표가 칸 가장자리에 붙어 선이 겹쳐 보인다(사용자 지적)
                   dict(paras=[self.para_xml(pr, f'<hp:run charPrIDRef="{cid}">{info}<hp:t/></hp:run>')], bf=none, va="CENTER",
                        margin=(MM1, MM1, MM1, MM1))]]
         half = self.width // 2
-        self.table(outer, [half, self.width - half], [5100], prev=0, in_margin=(0, 0, 0, 0))
+        # 표 전체의 '모든 셀의 안 여백'도 1mm — 한글이 칸 여백 대신 표 여백을 보여 주거나 따르더라도 오른쪽 칸은 1mm가 된다
+        self.table(outer, [half, self.width - half], [5100], prev=0, in_margin=(MM1, MM1, MM1, MM1))
         self.preview.append(" ".join(f))
 
     def report_title(self, title):

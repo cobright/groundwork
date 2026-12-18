@@ -138,8 +138,10 @@ def test_bogojeon_head_right_cell_margin():
         out = Path(d) / "b.hwpx"
         build(src, out, "bosung", "plain")
         sec = zipfile.ZipFile(out).read("Contents/section0.xml").decode()
-    assert sec.count('hasMargin="1"') == 1   # 그 칸 하나만 제 여백을 가진다(안쪽 정보 표가 칸 안에 들어 있어 순서로는 못 짚는다)
+    assert sec.count('hasMargin="1"') == 2   # 로고 칸(0)과 오른쪽 칸(1mm)만 제 여백을 가진다
     assert '<hp:cellMargin left="283" right="283" top="283" bottom="283"/>' in sec
+    # 표 전체 여백도 1mm — 한글이 표 여백을 따르더라도 오른쪽 칸이 0이 되지 않게
+    assert '<hp:inMargin left="283" right="283" top="283" bottom="283"/>' in sec
 
 
 def test_round_trip_examples():
