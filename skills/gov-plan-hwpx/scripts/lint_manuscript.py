@@ -436,7 +436,7 @@ class Linter:
                     self.say(ns[0], "참고", f"하위 항목({k})이 {len(ns)}개 — 표로 바꾸는 것을 검토")
         # ── 문서 전체 ──
         if reds > 1:
-            self.say(0, "경고", f"빨강 강조 {reds}곳 — 빨강은 문서 전체에 1곳 이하")
+            self.say(0, "경고", f"경보 강조(!!) {reds}곳 — 문서 전체에 1곳 이하")
         if len(markers_used) > 1:
             self.say(0, "경고", f"같은 수준 기호 혼용: {' · '.join(sorted(markers_used))} — 하나로 통일")
         def unit_count(word):

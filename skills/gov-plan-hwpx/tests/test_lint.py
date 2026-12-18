@@ -38,7 +38,7 @@ def test_messy_manuscript_hits_every_rule():
     out, _ = lint(MESSY, "report")
     text = kinds(out)
     for needle in ("서술형 종결", "굵게 3곳", "문장 대부분이 굵게", "상자 밖 파랑", "하위 항목(-)이 하나뿐",
-                   "기호 혼용", "단위 띄어쓰기 혼용", "날짜 표기 혼용", "빨강 강조 2곳", "상자가 3개째"):
+                   "기호 혼용", "단위 띄어쓰기 혼용", "날짜 표기 혼용", "경보 강조(!!) 2곳", "상자가 3개째"):
         assert needle in text, f"규칙이 걸리지 않음: {needle}\n{text}"
 
 

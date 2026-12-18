@@ -87,6 +87,32 @@ def test_note_under_table_has_gap():
     assert gap("풀이") == 0
 
 
+NEUTRAL = {"#000000", "#FFFFFF", "#7F7F7F", "#A6A6A6", "#C0C0C0", "#F2F2F2", "#999999"}
+
+
+def colors_used(path):
+    z = zipfile.ZipFile(path)
+    text = z.read("Contents/header.xml").decode() + z.read("Contents/section0.xml").decode()
+    found = set(c.upper() for c in re.findall(r'(?:textColor|color|faceColor|value)="(#[0-9A-Fa-f]{6})"', text))
+    # 빈 한글 문서(skeleton)가 원래 가진 기본 스타일 색은 본문에 쓰이지 않으므로 뺀다
+    skel = zipfile.ZipFile(ROOT / "assets" / "skeleton.hwpx").read("Contents/header.xml").decode()
+    base = set(c.upper() for c in re.findall(r'="(#[0-9A-Fa-f]{6})"', skel))
+    return found - NEUTRAL - base
+
+
+def test_one_color_set_per_document():
+    """문서 안에서 색을 섞지 않는다 — 쓰인 색은 모두 고른 한 벌(PALETTES)에서 나와야 한다(사용자 원칙)."""
+    from build_hwpx import PALETTES
+    src = (ROOT / "assets" / "example.txt").read_text(encoding="utf-8") + "\n☞ 결론 {{핵심어}} !!경보!!\n"
+    for name, pal in PALETTES.items():
+        allowed = {v.upper() for v in pal.values() if isinstance(v, str)} | {c.upper() for c in pal["band"]}
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "t.hwpx"
+            build(src, out, "report", "navy", name)
+            extra = colors_used(out) - allowed
+        assert not extra, f"{name} 문서에 다른 색이 섞임: {sorted(extra)}"
+
+
 def test_round_trip_examples():
     """만든 hwpx 를 원고로 되돌리면 처음 원고와 같아야 한다(작은따옴표 ’→' 바꿈만 허용)."""
     from hwpx_to_markup import convert

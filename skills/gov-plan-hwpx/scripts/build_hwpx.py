@@ -51,17 +51,30 @@ F_GOTHIC = "맑은 고딕"
 F_BOX = "한컴 윤고딕 240"
 
 C_BLACK = "#000000"
-C_BLUE = "#0000FF"        # 상자 안 핵심어
-C_NAVY = "#1F4E79"        # 표 머리·붙임 꼬리표
-C_DARK = "#0D2B55"        # 핵심 상자 제목 띠
-C_RED = "#C00000"
-C_EVID = "#C55A11"        # 【증빙】 표시
+# 색은 아래 PALETTES 한 벌에서만 꺼낸다(문서 안에서 색을 섞지 않는다). 보성 보고전 머리(로고 칸 민트·요지 상자 미색·녹색 띠)는
+# 군 공식 양식 그대로라 예외로 고정한다.
+
+# 색 한 벌 — 한 문서 안에서는 이 한 벌의 색만 쓴다(문서마다 고른다). 역할 이름으로만 부른다.
+#   deep: 핵심 상자 제목띠   dark: 표 머리·꼬리표·대제목 선·흐름도 테두리·【증빙】   mid: 문서 제목 윗띠·표지 윗띠
+#   bright: 소제목 띠 선   light: 띠·상자·결론 바탕   pale: 표 첫 열·흐름도 칸   grad: 대제목 띠 그라데이션 끝색
+#   band: 문서 제목·표지 아랫띠 그라데이션   accent: 상자 안 핵심어   ref: 참고 상자 제목
+PALETTES = {
+    "파랑": dict(deep="#0D2B55", dark="#1F4E79", mid="#2E75B6", bright="#0089FF", light="#E8F0FB", pale="#F2F6FC",
+               grad="#D6EAFE", band=("#0080C0", "#3CBFFF"), accent="#0000FF", ref="#0F71A1"),
+    "녹색": dict(deep="#274E13", dark="#38761D", mid="#6A9E48", bright="#6AA84F", light="#E9F3E1", pale="#F4F9F0",
+               grad="#D9EAD3", band=("#6A9E48", "#B6D7A8"), accent="#38761D", ref="#38761D"),
+    "주황": dict(deep="#5E2A0A", dark="#A0470F", mid="#C55A11", bright="#E07B2A", light="#FBE9DB", pale="#FDF4EC",
+               grad="#F8DCC6", band=("#C55A11", "#F4B183"), accent="#C55A11", ref="#A0470F"),
+    "흑백": dict(deep="#262626", dark="#404040", mid="#595959", bright="#7F7F7F", light="#EDEDED", pale="#F6F6F6",
+               grad="#E0E0E0", band=("#595959", "#BFBFBF"), accent="#000000", ref="#262626"),
+}
+COLOR_ALIASES = {"blue": "파랑", "green": "녹색", "orange": "주황", "gray": "흑백", "grey": "흑백", "mono": "흑백"}
 
 TABLE_THEMES = {
     # 머리행 바탕, 머리글자색, 좌우 바깥선 열기, 머리행 아래 2중선
-    "navy": dict(head_fill=C_NAVY, head_color="#FFFFFF", open_sides=False, double=False, line="#7F7F7F", first_col="#EEF3FA"),
+    "navy": dict(head_fill="dark", head_color="#FFFFFF", open_sides=False, double=False, line="#7F7F7F", first_col="pale"),
     "gray": dict(head_fill="#F2F2F2", head_color=C_BLACK, open_sides=True, double=True, line="#000000", first_col=None),
-    "sky":  dict(head_fill="#E6EEF7", head_color=C_BLACK, open_sides=True, double=False, line="#000000", first_col=None),
+    "sky":  dict(head_fill="light", head_color=C_BLACK, open_sides=True, double=False, line="#000000", first_col=None),
     # 보성군 보고전 표: 바탕 없음, 바깥 0.4mm·안 0.12mm 실선, 돋움
     "plain": dict(head_fill=None, head_color=C_BLACK, open_sides=False, double=False, line="#000000", first_col=None,
                   outer=True, font="돋움", head_bold=False),
@@ -236,13 +249,14 @@ def _parse_marks(text):
         if m.group(1) is not None:
             out.append((m.group(1), {"bold": True}))
         elif m.group(2) is not None:
-            out.append((m.group(2), {"color": C_BLUE, "bold": True}))
+            out.append((m.group(2), {"color": "accent", "bold": True}))
         elif m.group(3) is not None:
             out.append((m.group(3), {"underline": True}))
         elif m.group(4) is not None:
-            out.append((m.group(4), {"color": C_RED, "bold": True}))
+            # 경보 강조도 같은 색 한 벌 안에서: 가장 진한 색 + 굵게 + 밑줄
+            out.append((m.group(4), {"color": "deep", "bold": True, "underline": True}))
         else:
-            out.append((f"【{m.group(5)}】", {"color": C_EVID, "bold": True}))
+            out.append((f"【{m.group(5)}】", {"color": "dark", "bold": True}))
         pos = m.end()
     if pos < len(text):
         out.append((text[pos:], {}))
@@ -296,10 +310,14 @@ def shrink_parens(segs, lead_label=True):
 
 # ───────────────────────── 문서 조립 ─────────────────────────
 class Builder:
-    def __init__(self, reg: Registry, preset: str, theme: str):
+    def __init__(self, reg: Registry, preset: str, theme: str, color: str = "파랑"):
         self.r = reg
         self.p = PRESETS[preset]
-        self.t = TABLE_THEMES[theme]
+        self.pal = PALETTES[COLOR_ALIASES.get(color, color)]
+        t = dict(TABLE_THEMES[theme])
+        for k in ("head_fill", "first_col"):
+            t[k] = self.pal.get(t[k], t[k]) if t.get(k) else t.get(k)
+        self.t = t
         self.out = []            # 본문 문단 XML
         self.first = True
         self.title = ""
@@ -324,7 +342,8 @@ class Builder:
                 sz = small_size - 2
             if at.get("anchor"):
                 sz = size                      # 표시는 괄호 안에 있어도 본문 크기
-            xs.append(self.run(txt, face, sz, at.get("bold", base_bold), at.get("color", base_color),
+            color = at.get("color", base_color)
+            xs.append(self.run(txt, face, sz, at.get("bold", base_bold), self.pal.get(color, color),
                                at.get("underline", False)))
         return "".join(xs)
 
@@ -471,8 +490,9 @@ class Builder:
     def heading_roman(self, num, title):
         """Ⅰ. 대제목 — 위아래 2중선 + 연한 그라데이션 띠(국가 기본계획형)"""
         s = self.p
-        bf = self.r.border(top=("DOUBLE_SLIM", 0.5, C_NAVY), bottom=("DOUBLE_SLIM", 0.5, C_NAVY),
-                           grad=("#FFFFFF", "#D6EAFE"))
+        P = self.pal
+        bf = self.r.border(top=("DOUBLE_SLIM", 0.5, P["dark"]), bottom=("DOUBLE_SLIM", 0.5, P["dark"]),
+                           grad=("#FFFFFF", P["grad"]))
         pid = self.r.para(align="LEFT", line=150, keep_next=True)
         xml = self.run(num, F_BODY, s["h1"] + 2, True) + self.run(". " + title, F_HEAD, s["h1"])
         self.table([[dict(paras=[self.para_xml(pid, xml)], bf=bf)]], [self.width], [3000],
@@ -497,7 +517,8 @@ class Builder:
     def bar(self, title):
         """## 소제목 띠 — 파란 위아래선 + 연한 바탕(❶ 과제 소제목)"""
         s = self.p
-        bf = self.r.border(top=("SOLID", 0.4, "#0089FF"), bottom=("SOLID", 0.4, "#0089FF"), fill="#E7F4F6")
+        P = self.pal
+        bf = self.r.border(top=("SOLID", 0.4, P["bright"]), bottom=("SOLID", 0.4, P["bright"]), fill=P["light"])
         pid = self.r.para(align="JUSTIFY", line=140, keep_next=True)
         segs = parse_inline(title)
         self.table([[dict(paras=[self.para_xml(pid, self.runs(segs, F_BOX, s["body"]))], bf=bf)]],
@@ -508,9 +529,9 @@ class Builder:
     def label_bar(self, label, title, page_break=False):
         """[붙임 1 | 제목], [핵심과제1 | 제목] — 남색 꼬리표 + 밑줄 제목"""
         s = self.p
-        bf_lab = self.r.border(fill=C_NAVY)
+        bf_lab = self.r.border(fill=self.pal["dark"])
         bf_gap = self.r.border()
-        bf_tit = self.r.border(bottom=("SOLID", 0.4, C_NAVY))
+        bf_tit = self.r.border(bottom=("SOLID", 0.4, self.pal["dark"]))
         pc = self.r.para(align="CENTER", line=130)
         pl = self.r.para(align="LEFT", line=130)
         lab_w = max(6800, int(len(label) * s["h1"] * 100 * 0.95) + 1400)
@@ -526,7 +547,7 @@ class Builder:
     def conclusion(self, lines):
         """☞ 결론 상자 — 옅은 녹색 바탕 실선"""
         s = self.p
-        bf = self.r.border(*([("SOLID", 0.12, "#000000")] * 4), fill="#E6F9F1")
+        bf = self.r.border(*([("SOLID", 0.12, "#000000")] * 4), fill=self.pal["light"])
         paras = []
         for ln in lines:
             body = ln.lstrip("☞> ").strip()
@@ -542,7 +563,7 @@ class Builder:
         """[참고 제목] 점선 상자 / [핵심 제목] 남색 제목띠 상자"""
         s = self.p
         sub = Builder(self.r, "report", "gray")
-        sub.p, sub.t, sub.z = s, self.t, self.z
+        sub.p, sub.t, sub.z, sub.pal = s, self.t, self.z, self.pal
         sub.width = self.width - 1500
         sub.render_lines(inner_lines, in_box=True)
         self.z = sub.z
@@ -551,13 +572,13 @@ class Builder:
         if kind == "참고":
             bf = self.r.border(*([("DASH", 0.12, "#000000")] * 4))
             pid = self.r.para(align="CENTER", line=150, prev=0)
-            head = self.para_xml(pid, self.run(f"【 {title} 】", F_BOX, s["body"], color="#0F71A1"))
+            head = self.para_xml(pid, self.run(f"【 {title} 】", F_BOX, s["body"], color=self.pal["ref"]))
             self.table([[dict(paras=[head] + inner, bf=bf, va="TOP")]], [self.width], [3000],
                        prev=0.6 * s["body"] * 100, in_margin=(700, 700, 400, 500))
         else:  # 핵심
-            bf_h = self.r.border(fill=C_DARK)
+            bf_h = self.r.border(fill=self.pal["deep"])
             bf_b = self.r.border(left=("SOLID", 0.12, "#A6A6A6"), right=("SOLID", 0.12, "#A6A6A6"),
-                                 bottom=("SOLID", 0.12, "#A6A6A6"), fill="#E8F0FB")
+                                 bottom=("SOLID", 0.12, "#A6A6A6"), fill=self.pal["light"])
             pid = self.r.para(align="CENTER", line=130)
             head = self.para_xml(pid, self.run(f"【{title}】", F_HEAD, s["body"] - 1, color="#FFFFFF"))
             self.table([[dict(paras=[head], bf=bf_h)], [dict(paras=inner, bf=bf_b, va="TOP")]],
@@ -570,9 +591,9 @@ class Builder:
         def em(t):
             return sum(0.5 if c == " " else (0.55 if ord(c) < 128 else 1.0) for c in t)
         size = max(18, min(26, int(470 / (em(title) * 0.95))))       # 한 줄에 들어가게
-        bf_top = self.r.border(fill="#2E75B6")
+        bf_top = self.r.border(fill=self.pal["mid"])
         bf_mid = self.r.border()
-        bf_bot = self.r.border(grad=("#0080C0", "#3CBFFF"), angle=0)
+        bf_bot = self.r.border(grad=self.pal["band"], angle=0)
         thin = self.para_xml(self.r.para(line=50), "", empty_size=1)
         pc = self.r.para(align="CENTER", line=125)
         tc = self.r.char(F_HEAD, size, spacing=-3, ratio=95)
@@ -592,9 +613,9 @@ class Builder:
             for _ in range(n):
                 self.emit(self.para_xml(self.r.para(align="CENTER", line=160), "", empty_size=size))
         blank(6)
-        bf_top = self.r.border(fill="#0080C0")
+        bf_top = self.r.border(fill=self.pal["band"][0])
         bf_mid = self.r.border()
-        bf_bot = self.r.border(grad=("#0080C0", "#3CBFFF"))
+        bf_bot = self.r.border(grad=self.pal["band"])
         pc = self.r.para(align="CENTER", line=130)
         # 긴 제목은 띄어쓰기 자리에서 두 줄로 나눈다(낱말 중간에서 줄이 바뀌지 않게)
         lines = [title]
@@ -703,7 +724,7 @@ class Builder:
         n = len(steps)
         arrow_w = 1300
         box_w = (self.width - arrow_w * (n - 1)) // n
-        bf_box = self.r.border(*([("SOLID", 0.4, C_NAVY)] * 4), fill="#EEF3FA")
+        bf_box = self.r.border(*([("SOLID", 0.4, self.pal["dark"])] * 4), fill=self.pal["pale"])
         bf_arr = self.r.border()
         row, widths = [], []
         for k, st in enumerate(steps):
@@ -714,7 +735,7 @@ class Builder:
             row.append(dict(paras=paras, bf=bf_box))
             widths.append(box_w)
             if k < n - 1:
-                row.append(dict(paras=[self.cell_para([("▶", {})], F_GOTHIC, s["table"], "CENTER", color=C_NAVY)],
+                row.append(dict(paras=[self.cell_para([("▶", {})], F_GOTHIC, s["table"], "CENTER", color=self.pal["dark"])],
                                 bf=bf_arr))
                 widths.append(arrow_w)
         widths[-1] += self.width - sum(widths)
@@ -1051,11 +1072,12 @@ def section_xml(body_paras, reg, page=None):
             f'<hs:sec {ns}>' + first + "".join(body_paras[1:]) + "</hs:sec>")
 
 
-def build(src_text, out_path, preset="report", theme="navy"):
+def build(src_text, out_path, preset="report", theme="navy", color=None):
     with zipfile.ZipFile(SKELETON) as z:
         files = {n: z.read(n) for n in z.namelist()}
     reg = Registry(files["Contents/header.xml"].decode("utf-8"))
-    b = Builder(reg, preset, theme)
+    # 색을 고르지 않으면: 보성 보고전은 녹색(보고전 녹색 띠에 맞춤), 그 밖은 파랑
+    b = Builder(reg, preset, theme, color or ("녹색" if preset == "bosung" else "파랑"))
     b.render_lines(src_text.splitlines())
     files["Contents/section0.xml"] = section_xml(b.out, reg, PRESETS[preset].get("page")).encode("utf-8")
     for iid, name, data in b.images:
@@ -1084,13 +1106,15 @@ def main():
     ap.add_argument("--preset", default="report", choices=PRESETS)
     ap.add_argument("--table", default="navy", choices=TABLE_THEMES)
     ap.add_argument("--logo", help="보고전 머리 왼쪽에 넣을 로고 그림(png)")
+    ap.add_argument("--color", choices=list(PALETTES) + list(COLOR_ALIASES),
+                    help="문서 색 한 벌: 파랑(기본)·녹색·주황·흑백 — 띠·상자·표 머리·강조 글자가 모두 이 한 벌에서 나온다")
     ap.add_argument("--no-lint", action="store_true", help="원고 점검을 건너뛴다")
     a = ap.parse_args()
     if a.logo:
         global LOGO
         LOGO = Path(a.logo)
-    n = build(Path(a.src).read_text(encoding="utf-8"), a.out, a.preset, a.table)
-    print(f"완료: {a.out} (문단 {n}개, 서식 {a.preset}, 표 {a.table})")
+    n = build(Path(a.src).read_text(encoding="utf-8"), a.out, a.preset, a.table, a.color)
+    print(f"완료: {a.out} (문단 {n}개, 서식 {a.preset}, 표 {a.table}, 색 {a.color or '기본'})")
     if not a.no_lint:
         from lint_manuscript import report       # 너저분해질 곳을 함께 알린다(고치지는 않는다)
         report(Path(a.src).read_text(encoding="utf-8"), a.preset)

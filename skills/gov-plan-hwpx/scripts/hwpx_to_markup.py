@@ -32,7 +32,8 @@ class Doc:
         for c in head.iterfind(".//hh:charPr", NS):
             fr = c.find("hh:fontRef", NS)
             ra = c.find("hh:ratio", NS)
-            self.chars[c.get("id")] = dict(face=fonts.get(fr.get("hangul"), ""), size=int(c.get("height")) / 100,
+            ul = c.find("hh:underline", NS)
+            self.chars[c.get("id")] = dict(ul=ul is not None and ul.get("type") not in (None, "NONE"),face=fonts.get(fr.get("hangul"), ""), size=int(c.get("height")) / 100,
                                            bold=c.find("hh:bold", NS) is not None, color=c.get("textColor"),
                                            ratio=int(ra.get("hangul")) if ra is not None else 100)
         self.align = {}
@@ -73,10 +74,9 @@ class Doc:
                 out.append(f"[{t}]")                       # 낱말 뒤 각주 표시
             elif re.fullmatch(r"【증빙\d+】", t.strip()):
                 out.append(t.replace("【", "[[").replace("】", "]]"))
-            elif color == "#0000FF" and c.get("bold"):
-                out.append("{{" + t + "}}")
-            elif color == "#C00000" and c.get("bold"):
-                out.append("!!" + t + "!!")
+            elif c.get("bold") and color not in ("#000000", "#FFFFFF") and not all_bold:
+                # 색 한 벌 어느 것이든: 색 + 굵게 + 밑줄 = 경보 강조, 색 + 굵게 = 핵심어
+                out.append(("!!" + t + "!!") if c.get("ul") else ("{{" + t + "}}"))
             elif c.get("bold") and not all_bold and "헤드라인" not in c.get("face", "") and t.strip():
                 lead = re.match(r"^(\s*)(.*?)(\s*)$", t)
                 # 항목 머리 (이름) 은 생성기가 저절로 굵게 하므로 표시하지 않는다
